@@ -12,6 +12,10 @@ import {
   screenToWorld,
 } from './engine/gestures';
 import { drawElement, isDarkTheme, renderBoardPage } from './engine/renderer';
+import {
+  createPrimaryTemplateElement,
+  getPatternPreviewSvg,
+} from './engine/notebooks';
 import { BoardStore, createId } from './engine/store';
 import {
   clampPointToSplitZone,
@@ -27,6 +31,7 @@ import type {
   BoardElement,
   GridPattern,
   LanguageCode,
+  PrimaryTemplateId,
   RectBounds,
   ShapeElement,
   ShapeKind,
@@ -51,10 +56,18 @@ import {
 } from './ui/classroomWidgets';
 import { ICONS } from './ui/icons';
 
-const CHALK_PALETTE = ['#FFFFFF', '#FACC15', '#38BDF8', '#FB7185', '#4ADE80', '#1E293B'];
+const CHALK_PALETTE = [
+  '#FFFFFF',
+  '#FACC15',
+  '#38BDF8',
+  '#FB7185',
+  '#4ADE80',
+  '#1D4ED8',
+  '#1E293B',
+];
 const PEN_SIZES = [3, 5, 9, 14];
 
-type PopoverKind = 'menu' | 'pen' | 'eraser' | 'shapes' | 'tools' | 'pages' | null;
+type PopoverKind = 'menu' | 'pen' | 'eraser' | 'shapes' | 'notebook' | 'tools' | 'pages' | null;
 type OverlayMode = 'board' | 'cursor' | 'pen' | 'eraser' | 'crop';
 
 interface ActivePointerState {
@@ -1367,6 +1380,10 @@ class OpenNodeApp {
             ${ICONS.text}
             <span class="dock-label">${t(L, 'text')}</span>
           </button>
+          <button class="dock-btn ${this.popover === 'notebook' || this.store.activePage.pattern !== 'none' ? 'active' : ''}" data-nav="notebook">
+            ${ICONS.notebook}
+            <span class="dock-label">${t(L, 'notebookBtn')}</span>
+          </button>
           <button class="dock-btn ${this.popover === 'tools' || this.splitCount > 1 ? 'active' : ''}" data-nav="tools">
             ${ICONS.tools}
             <span class="dock-label">${t(L, 'magicBox')}</span>
@@ -1448,6 +1465,9 @@ class OpenNodeApp {
 
     this.uiLayer.querySelector('[data-nav="menu"]')?.addEventListener('click', () => {
       this.togglePopover('menu');
+    });
+    this.uiLayer.querySelector('[data-nav="notebook"]')?.addEventListener('click', () => {
+      this.togglePopover('notebook');
     });
     this.uiLayer.querySelector('[data-nav="tools"]')?.addEventListener('click', () => {
       this.togglePopover('tools');
@@ -1667,22 +1687,158 @@ class OpenNodeApp {
           this.renderUiShell();
         });
       });
-    } else if (this.popover === 'menu') {
+    } else if (this.popover === 'notebook') {
+      panel.classList.add('notebook-popover');
       const page = this.store.activePage;
       const themes: { id: BackgroundTheme; label: string; color: string }[] = [
         { id: 'chalk-green', label: t(L, 'bgChalkGreen'), color: '#1B3B2B' },
         { id: 'chalk-dark', label: t(L, 'bgChalkDark'), color: '#181A20' },
+        { id: 'notebook-white', label: t(L, 'bgNotebookWhite'), color: '#FCFDFF' },
         { id: 'paper-warm', label: t(L, 'bgPaperWarm'), color: '#FAF7F0' },
         { id: 'white', label: t(L, 'bgWhite'), color: '#FFFFFF' },
       ];
       const grids: { id: GridPattern; label: string }[] = [
         { id: 'none', label: t(L, 'gridNone') },
-        { id: 'grid', label: t(L, 'gridSquare') },
+        { id: 'primary-slanted', label: t(L, 'gridPrimarySlant') },
+        { id: 'primary-type2', label: t(L, 'gridPrimaryType2') },
         { id: 'ruled', label: t(L, 'gridRuled') },
+        { id: 'grid-large', label: t(L, 'gridLarge') },
+        { id: 'grid', label: t(L, 'gridSquare') },
         { id: 'english-4line', label: t(L, 'gridEnglish') },
+        { id: 'music-staff', label: t(L, 'gridMusic') },
+        { id: 'dots', label: t(L, 'gridDots') },
         { id: 'axes', label: t(L, 'gridAxes') },
       ];
+      const templates: { id: PrimaryTemplateId; icon: string; label: string }[] = [
+        { id: 'number-line-10', icon: '📏', label: t(L, 'tplNumLine10') },
+        { id: 'number-line-20', icon: '📏', label: t(L, 'tplNumLine20') },
+        { id: 'number-house', icon: '🏠', label: t(L, 'tplNumHouse') },
+        { id: 'analog-clock', icon: '🕒', label: t(L, 'tplClock') },
+        { id: 'columns-2', icon: '◫', label: t(L, 'tplCols2') },
+        { id: 'columns-3', icon: '⫿', label: t(L, 'tplCols3') },
+        { id: 'venn-2', icon: '⚭', label: t(L, 'tplVenn') },
+      ];
+      const hasTemplate = page.elements.some((el) => el.id.startsWith('tpl-'));
 
+      panel.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <p class="popover-section-title" style="margin:0;">${t(L, 'backgrounds')}</p>
+          <div style="display:flex;gap:6px;">
+            <button class="action-chip ${page.showMargin ? 'selected' : ''}" style="min-height:34px;padding:4px 10px;font-size:12px;" data-opt="margin">
+              📕 ${t(L, 'toggleMargin')}
+            </button>
+            <button class="action-chip ${page.boldLines ? 'selected' : ''}" style="min-height:34px;padding:4px 10px;font-size:12px;" data-opt="bold">
+              🔆 ${t(L, 'toggleBoldLines')}
+            </button>
+          </div>
+        </div>
+
+        <div class="chip-grid" style="margin-bottom:12px;">
+          ${themes
+            .map(
+              (th) => `
+            <button class="action-chip ${page.background === th.id ? 'selected' : ''}" data-bg="${th.id}" style="min-height:38px;padding:6px 11px;">
+              <span style="width:16px;height:16px;border-radius:4px;background:${th.color};border:1px solid rgba(255,255,255,0.35);"></span>
+              ${th.label}
+            </button>
+          `,
+            )
+            .join('')}
+        </div>
+
+        <div class="notebook-card-grid">
+          ${grids
+            .map(
+              (g) => `
+            <button class="notebook-card ${page.pattern === g.id ? 'selected' : ''}" data-grid="${g.id}">
+              ${getPatternPreviewSvg(g.id)}
+              <span class="notebook-card-label">${g.label}</span>
+            </button>
+          `,
+            )
+            .join('')}
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+          <p class="popover-section-title" style="margin:0;">${t(L, 'primaryTemplates')}</p>
+          ${
+            hasTemplate
+              ? `<button class="action-chip" style="min-height:32px;padding:3px 10px;font-size:11.5px;color:#fca5a5;" data-clear-tpl>✕ ${t(L, 'clearTemplatesBtn')}</button>`
+              : ''
+          }
+        </div>
+        <div class="chip-grid">
+          ${templates
+            .map(
+              (tp) => `
+            <button class="action-chip" style="min-height:38px;padding:6px 11px;font-size:12.5px;" data-tpl="${tp.id}">
+              ${tp.icon} ${tp.label}
+            </button>
+          `,
+            )
+            .join('')}
+        </div>
+      `;
+
+      panel.querySelectorAll<HTMLButtonElement>('[data-bg]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const nextBg = b.dataset.bg as BackgroundTheme;
+          if (!isDarkTheme(nextBg) && this.penColor === '#FFFFFF') {
+            this.penColor = nextBg === 'notebook-white' ? '#1D4ED8' : '#1E293B';
+          } else if (
+            isDarkTheme(nextBg) &&
+            (this.penColor === '#1E293B' || this.penColor === '#1D4ED8')
+          ) {
+            this.penColor = '#FFFFFF';
+          }
+          this.store.setBackground(nextBg);
+        });
+      });
+
+      panel.querySelectorAll<HTMLButtonElement>('[data-grid]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.store.setPattern(b.dataset.grid as GridPattern);
+        });
+      });
+
+      panel.querySelector('[data-opt="margin"]')?.addEventListener('click', () => {
+        this.store.setNotebookOptions(!page.showMargin, Boolean(page.boldLines));
+      });
+      panel.querySelector('[data-opt="bold"]')?.addEventListener('click', () => {
+        this.store.setNotebookOptions(Boolean(page.showMargin), !page.boldLines);
+      });
+
+      panel.querySelectorAll<HTMLButtonElement>('[data-tpl]').forEach((b) => {
+        b.addEventListener('click', async () => {
+          const tplId = b.dataset.tpl as PrimaryTemplateId;
+          this.closePopover();
+          const el = await createPrimaryTemplateElement(
+            tplId,
+            isDarkTheme(this.store.activePage.background),
+            window.innerWidth,
+            window.innerHeight,
+          );
+          // Replace existing primary template on current page if present, else add
+          const withoutOldTpl = this.store.activePage.elements.filter(
+            (item) => !item.id.startsWith('tpl-'),
+          );
+          this.store.beginTransaction();
+          this.store.updateElementsLive([...withoutOldTpl, el]);
+          this.store.commitTransaction();
+          this.tool = 'pen';
+          this.renderUiShell();
+        });
+      });
+
+      panel.querySelector('[data-clear-tpl]')?.addEventListener('click', () => {
+        const filtered = this.store.activePage.elements.filter(
+          (item) => !item.id.startsWith('tpl-'),
+        );
+        this.store.beginTransaction();
+        this.store.updateElementsLive(filtered);
+        this.store.commitTransaction();
+      });
+    } else if (this.popover === 'menu') {
       panel.innerHTML = `
         <div class="lang-bar">
           ${(['ro', 'ru', 'en', 'tr'] as LanguageCode[])
@@ -1691,29 +1847,6 @@ class OpenNodeApp {
             <button class="lang-btn ${this.lang === code ? 'selected' : ''}" data-lang="${code}">
               ${code.toUpperCase()}
             </button>
-          `,
-            )
-            .join('')}
-        </div>
-
-        <p class="popover-section-title">${t(L, 'backgrounds')}</p>
-        <div class="chip-grid" style="margin-bottom:10px;">
-          ${themes
-            .map(
-              (th) => `
-            <button class="action-chip ${page.background === th.id ? 'selected' : ''}" data-bg="${th.id}">
-              <span style="width:16px;height:16px;border-radius:4px;background:${th.color};border:1px solid rgba(255,255,255,0.3);"></span>
-              ${th.label}
-            </button>
-          `,
-            )
-            .join('')}
-        </div>
-        <div class="chip-grid" style="margin-bottom:14px;">
-          ${grids
-            .map(
-              (g) => `
-            <button class="action-chip ${page.pattern === g.id ? 'selected' : ''}" data-grid="${g.id}">${g.label}</button>
           `,
             )
             .join('')}
@@ -1733,24 +1866,6 @@ class OpenNodeApp {
           localStorage.setItem('opennode_lang', this.lang);
           this.renderUiShell();
           this.renderLiveLayer();
-        });
-      });
-
-      panel.querySelectorAll<HTMLButtonElement>('[data-bg]').forEach((b) => {
-        b.addEventListener('click', () => {
-          const nextBg = b.dataset.bg as BackgroundTheme;
-          if (!isDarkTheme(nextBg) && this.penColor === '#FFFFFF') {
-            this.penColor = '#1E293B';
-          } else if (isDarkTheme(nextBg) && this.penColor === '#1E293B') {
-            this.penColor = '#FFFFFF';
-          }
-          this.store.setBackground(nextBg);
-        });
-      });
-
-      panel.querySelectorAll<HTMLButtonElement>('[data-grid]').forEach((b) => {
-        b.addEventListener('click', () => {
-          this.store.setPattern(b.dataset.grid as GridPattern);
         });
       });
 

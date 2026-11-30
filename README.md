@@ -1,4 +1,4 @@
-# OpenNode — Classroom Interactive Smartboard Suite (`v0.3.0`)
+# OpenNode — Classroom Interactive Smartboard Suite (`v0.4.0`)
 
 **STANDARD:** `ASD-STE100` (Simplified Technical Documentation)
 
@@ -25,7 +25,7 @@ Ultra-lightweight, zero-license interactive whiteboard and desktop overlay softw
 No branch technician intervention is required. In **MeshCentral (`https://192.168.0.237`)**, select target `*-SMART` boards → **Group Actions → Run Commands → PowerShell**:
 
 ```powershell
-$url = "https://github.com/Jauysh/opennode/releases/latest/download/OpenNode_0.3.0_x64-setup.exe"
+$url = "https://github.com/Jauysh/opennode/releases/latest/download/OpenNode_0.4.0_x64-setup.exe"
 $installer = "$env:TEMP\OpenNode-setup.exe"
 Invoke-WebRequest -Uri $url -OutFile $installer -UseBasicParsing
 Start-Process -FilePath $installer -ArgumentList "/S" -Wait

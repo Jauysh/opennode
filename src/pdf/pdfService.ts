@@ -1,4 +1,5 @@
 import type { PDFDocument, PDFFont, PDFPage } from 'pdf-lib';
+import { computeNotebookPrimitives } from '../engine/notebooks';
 import { createId } from '../engine/store';
 import { THEME_COLORS, isDarkTheme } from '../engine/renderer';
 import type {
@@ -83,7 +84,7 @@ export async function exportDocumentToPdfBytes(
     // 1. Background fill
     const bgTheme: BackgroundTheme =
       printFriendly || boardPage.background === 'transparent'
-        ? 'white'
+        ? 'notebook-white'
         : boardPage.background;
     const bgRgb = hexToRgb01(THEME_COLORS[bgTheme] || '#FFFFFF');
     page.drawRectangle({
@@ -94,23 +95,74 @@ export async function exportDocumentToPdfBytes(
       color: rgb(bgRgb.r, bgRgb.g, bgRgb.b),
     });
 
-    // Subtle grid lines when present
-    if (boardPage.pattern === 'grid' || boardPage.pattern === 'ruled') {
-      const gridColor = isDarkTheme(bgTheme)
-        ? rgb(0.22, 0.36, 0.29)
-        : rgb(0.88, 0.9, 0.94);
-      const step = 48;
-      if (boardPage.pattern === 'grid') {
-        for (let x = step; x < W; x += step) {
-          page.drawLine({ start: { x, y: 0 }, end: { x, y: H }, thickness: 0.7, color: gridColor });
-        }
+    // 2. Exact 1:1 World-Space Notebook Rulings & Red Margin
+    if (boardPage.pattern !== 'none' || boardPage.showMargin) {
+      const dark = isDarkTheme(bgTheme);
+      const bold = Boolean(boardPage.boldLines);
+      const lineColor = dark ? rgb(0.28, 0.44, 0.36) : rgb(0.55, 0.72, 0.94);
+      const dashColor = dark ? rgb(0.22, 0.36, 0.30) : rgb(0.72, 0.83, 0.96);
+      const marginColor = dark ? rgb(0.95, 0.42, 0.48) : rgb(0.88, 0.24, 0.24);
+      const axisColor = dark ? rgb(0.75, 0.82, 0.78) : rgb(0.18, 0.24, 0.34);
+
+      const prims = computeNotebookPrimitives(
+        boardPage.pattern,
+        { x: 0, y: 0, width: W, height: H },
+        Boolean(boardPage.showMargin),
+      );
+      const baseThick = bold ? 1.5 : 0.95;
+
+      for (const seg of prims.solidLines) {
+        page.drawLine({
+          start: { x: seg.x1, y: H - seg.y1 },
+          end: { x: seg.x2, y: H - seg.y2 },
+          thickness: baseThick,
+          color: lineColor,
+        });
       }
-      for (let y = step; y < H; y += step) {
-        page.drawLine({ start: { x: 0, y }, end: { x: W, y }, thickness: 0.7, color: gridColor });
+      for (const seg of prims.dashedLines) {
+        page.drawLine({
+          start: { x: seg.x1, y: H - seg.y1 },
+          end: { x: seg.x2, y: H - seg.y2 },
+          thickness: baseThick * 0.85,
+          color: dashColor,
+          dashArray: [7, 5],
+        });
+      }
+      for (const seg of prims.accentLines) {
+        page.drawLine({
+          start: { x: seg.x1, y: H - seg.y1 },
+          end: { x: seg.x2, y: H - seg.y2 },
+          thickness: baseThick * 1.15,
+          color: marginColor,
+        });
+      }
+      for (const seg of prims.axisLines) {
+        page.drawLine({
+          start: { x: seg.x1, y: H - seg.y1 },
+          end: { x: seg.x2, y: H - seg.y2 },
+          thickness: 2.2,
+          color: axisColor,
+        });
+      }
+      for (const d of prims.dots) {
+        page.drawCircle({
+          x: d.x,
+          y: H - d.y,
+          size: bold ? 2.2 : 1.6,
+          color: lineColor,
+        });
+      }
+      if (prims.marginLine) {
+        page.drawLine({
+          start: { x: prims.marginLine.x1, y: H - prims.marginLine.y1 },
+          end: { x: prims.marginLine.x2, y: H - prims.marginLine.y2 },
+          thickness: bold ? 2.2 : 1.6,
+          color: marginColor,
+        });
       }
     }
 
-    // 2. Elements (Note: PDF Y-axis goes bottom-up, so yPdf = H - yCanvas)
+    // 3. Elements (PDF Y-axis goes bottom-up: yPdf = H - yCanvas)
     await renderPageElementsToPdf(pdf, page, boardPage, H, printFriendly, font, rgb);
   }
 
@@ -131,9 +183,10 @@ async function renderPageElementsToPdf(
       const parsed = dataUrlToBytes(el.dataUrl);
       if (!parsed) continue;
       try {
-        const embedded = parsed.mime.includes('jpeg') || parsed.mime.includes('jpg')
-          ? await pdf.embedJpg(parsed.bytes)
-          : await pdf.embedPng(parsed.bytes);
+        const embedded =
+          parsed.mime.includes('jpeg') || parsed.mime.includes('jpg')
+            ? await pdf.embedJpg(parsed.bytes)
+            : await pdf.embedPng(parsed.bytes);
         page.drawImage(embedded, {
           x: el.x,
           y: H - el.y - el.height,
@@ -192,8 +245,18 @@ async function renderPageElementsToPdf(
           const ay = y2 - head * Math.sin(angle - Math.PI / 6);
           const bx = x2 - head * Math.cos(angle + Math.PI / 6);
           const by = y2 - head * Math.sin(angle + Math.PI / 6);
-          page.drawLine({ start: { x: x2, y: H - y2 }, end: { x: ax, y: H - ay }, thickness: el.size, color });
-          page.drawLine({ start: { x: x2, y: H - y2 }, end: { x: bx, y: H - by }, thickness: el.size, color });
+          page.drawLine({
+            start: { x: x2, y: H - y2 },
+            end: { x: ax, y: H - ay },
+            thickness: el.size,
+            color,
+          });
+          page.drawLine({
+            start: { x: x2, y: H - y2 },
+            end: { x: bx, y: H - by },
+            thickness: el.size,
+            color,
+          });
         }
       } else if (el.shape === 'rect') {
         const rx = Math.min(x1, x2);
@@ -223,16 +286,30 @@ async function renderPageElementsToPdf(
         const botY = Math.max(y1, y2);
         const leftX = Math.min(x1, x2);
         const rightX = Math.max(x1, x2);
-        page.drawLine({ start: { x: topX, y: H - topY }, end: { x: rightX, y: H - botY }, thickness: el.size, color });
-        page.drawLine({ start: { x: rightX, y: H - botY }, end: { x: leftX, y: H - botY }, thickness: el.size, color });
-        page.drawLine({ start: { x: leftX, y: H - botY }, end: { x: topX, y: H - topY }, thickness: el.size, color });
+        page.drawLine({
+          start: { x: topX, y: H - topY },
+          end: { x: rightX, y: H - botY },
+          thickness: el.size,
+          color,
+        });
+        page.drawLine({
+          start: { x: rightX, y: H - botY },
+          end: { x: leftX, y: H - botY },
+          thickness: el.size,
+          color,
+        });
+        page.drawLine({
+          start: { x: leftX, y: H - botY },
+          end: { x: topX, y: H - topY },
+          thickness: el.size,
+          color,
+        });
       }
       continue;
     }
 
     if (el.type === 'text') {
       const color = resolveExportInkColor(rgbFn, el.color, printFriendly, boardPage.background);
-      // Strip non-WinAnsi characters only for StandardFonts fallback safety
       const safeLines = el.text.split('\n');
       safeLines.forEach((line, idx) => {
         try {

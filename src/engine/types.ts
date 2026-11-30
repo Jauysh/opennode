@@ -3,11 +3,31 @@ export type LanguageCode = 'ro' | 'ru' | 'en' | 'tr';
 export type BackgroundTheme =
   | 'chalk-green'
   | 'chalk-dark'
+  | 'notebook-white'
   | 'paper-warm'
   | 'white'
   | 'transparent';
 
-export type GridPattern = 'none' | 'grid' | 'ruled' | 'english-4line' | 'axes';
+export type GridPattern =
+  | 'none'
+  | 'primary-slanted'
+  | 'primary-type2'
+  | 'ruled'
+  | 'grid-large'
+  | 'grid'
+  | 'english-4line'
+  | 'music-staff'
+  | 'dots'
+  | 'axes';
+
+export type PrimaryTemplateId =
+  | 'number-line-10'
+  | 'number-line-20'
+  | 'number-house'
+  | 'analog-clock'
+  | 'columns-2'
+  | 'columns-3'
+  | 'venn-2';
 
 export type ActiveTool =
   | 'select'
@@ -80,6 +100,8 @@ export interface BoardPage {
   id: string;
   background: BackgroundTheme;
   pattern: GridPattern;
+  showMargin?: boolean;
+  boldLines?: boolean;
   elements: BoardElement[];
 }
 

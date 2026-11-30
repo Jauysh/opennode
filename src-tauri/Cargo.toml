@@ -1,6 +1,6 @@
 [package]
 name = "opennode"
-version = "0.3.0"
+version = "0.4.0"
 description = "OpenNode — Ultra-lightweight Interactive Smartboard Suite"
 authors = ["Orizont IT"]
 license = "MIT"

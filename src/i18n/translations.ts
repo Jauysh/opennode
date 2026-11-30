@@ -12,6 +12,7 @@ export interface TranslationSet {
   eraser: string;
   shapes: string;
   text: string;
+  notebookBtn: string;
   magicBox: string;
   undo: string;
   redo: string;
@@ -22,13 +23,30 @@ export interface TranslationSet {
   backgrounds: string;
   bgChalkGreen: string;
   bgChalkDark: string;
+  bgNotebookWhite: string;
   bgPaperWarm: string;
   bgWhite: string;
   gridNone: string;
+  gridPrimarySlant: string;
+  gridPrimaryType2: string;
+  gridLarge: string;
   gridSquare: string;
   gridRuled: string;
   gridEnglish: string;
+  gridMusic: string;
+  gridDots: string;
   gridAxes: string;
+  toggleMargin: string;
+  toggleBoldLines: string;
+  primaryTemplates: string;
+  tplNumLine10: string;
+  tplNumLine20: string;
+  tplNumHouse: string;
+  tplClock: string;
+  tplCols2: string;
+  tplCols3: string;
+  tplVenn: string;
+  clearTemplatesBtn: string;
   importPdf: string;
   exportPdf: string;
   saveLesson: string;
@@ -73,6 +91,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
     eraser: 'Radieră',
     shapes: 'Forme',
     text: 'Text',
+    notebookBtn: 'Caiet',
     magicBox: 'Instrumente',
     undo: 'Înapoi',
     redo: 'Înainte',
@@ -80,16 +99,33 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
     slideToClear: 'Glisează pentru ștergere totală',
     newPage: 'Pagină nouă',
     deletePage: 'Șterge pagina',
-    backgrounds: 'Fundal & Grilă',
+    backgrounds: 'Fundal & Caiet școlar',
     bgChalkGreen: 'Tablă verde',
     bgChalkDark: 'Tablă neagră',
+    bgNotebookWhite: 'Caiet școlar',
     bgPaperWarm: 'Hârtie caldă',
     bgWhite: 'Tablă albă',
     gridNone: 'Fără linii',
+    gridPrimarySlant: 'Tip I (Oblic 65°)',
+    gridPrimaryType2: 'Tip II (2 linii)',
+    gridLarge: 'Pătrățele mari (cl. 1)',
     gridSquare: 'Pătrățele',
     gridRuled: 'Dictando',
     gridEnglish: '4 linii (EN)',
+    gridMusic: 'Portativ muzical',
+    gridDots: 'Puncte',
     gridAxes: 'Axe X / Y',
+    toggleMargin: 'Câmp roșu',
+    toggleBoldLines: 'Linii clare',
+    primaryTemplates: 'Șabloane clasele primare (1 clic)',
+    tplNumLine10: 'Axa 0–10',
+    tplNumLine20: 'Axa 0–20',
+    tplNumHouse: 'Căsuța numerelor',
+    tplClock: 'Ceas didactic',
+    tplCols2: '2 Coloane',
+    tplCols3: '3 Coloane',
+    tplVenn: 'Diagrama Venn',
+    clearTemplatesBtn: 'Elimină șablonul',
     importPdf: 'Deschide PDF',
     exportPdf: 'Salvează PDF',
     saveLesson: 'Salvează (.onode)',
@@ -132,6 +168,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
     eraser: 'Ластик',
     shapes: 'Фигуры',
     text: 'Текст',
+    notebookBtn: 'Тетрадь',
     magicBox: 'Инструменты',
     undo: 'Отмена',
     redo: 'Повтор',
@@ -139,16 +176,33 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
     slideToClear: 'Сдвиньте для очистки страницы',
     newPage: 'Новый лист',
     deletePage: 'Удалить лист',
-    backgrounds: 'Фон и сетка',
+    backgrounds: 'Фон и школьные тетради',
     bgChalkGreen: 'Зелёная доска',
     bgChalkDark: 'Чёрная доска',
+    bgNotebookWhite: 'Школьная тетрадь',
     bgPaperWarm: 'Тёплая бумага',
     bgWhite: 'Белая доска',
     gridNone: 'Без сетки',
-    gridSquare: 'Клетка',
-    gridRuled: 'Линейка',
+    gridPrimarySlant: '1 кл. Косая (65°)',
+    gridPrimaryType2: '2 кл. Узкая строка',
+    gridLarge: 'Крупная клетка (1 кл.)',
+    gridSquare: 'Обычная клетка',
+    gridRuled: 'Широкая линейка',
     gridEnglish: 'Прописи (4 линии)',
+    gridMusic: 'Нотный стан',
+    gridDots: 'Точки',
     gridAxes: 'Оси X / Y',
+    toggleMargin: 'Красные поля',
+    toggleBoldLines: 'Яркие линии',
+    primaryTemplates: 'Шаблоны начальной школы (в 1 клик)',
+    tplNumLine10: 'Луч 0–10',
+    tplNumLine20: 'Луч 0–20',
+    tplNumHouse: 'Состав числа',
+    tplClock: 'Учебные часы',
+    tplCols2: '2 колонки',
+    tplCols3: '3 колонки',
+    tplVenn: 'Круги Венна',
+    clearTemplatesBtn: 'Убрать шаблон',
     importPdf: 'Открыть PDF',
     exportPdf: 'Экспорт в PDF',
     saveLesson: 'Сохранить (.onode)',
@@ -191,6 +245,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
     eraser: 'Eraser',
     shapes: 'Shapes',
     text: 'Text',
+    notebookBtn: 'Notebook',
     magicBox: 'Tools',
     undo: 'Undo',
     redo: 'Redo',
@@ -198,16 +253,33 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
     slideToClear: 'Slide to clear entire page',
     newPage: 'New page',
     deletePage: 'Delete page',
-    backgrounds: 'Background & Grid',
+    backgrounds: 'Background & School Notebooks',
     bgChalkGreen: 'Greenboard',
     bgChalkDark: 'Blackboard',
+    bgNotebookWhite: 'School Notebook',
     bgPaperWarm: 'Warm paper',
     bgWhite: 'Whiteboard',
     gridNone: 'Blank',
+    gridPrimarySlant: '1st Gr. Slant (65°)',
+    gridPrimaryType2: '2nd Gr. Double-line',
+    gridLarge: 'Large Grid (1st Gr.)',
     gridSquare: 'Math grid',
     gridRuled: 'Ruled lines',
     gridEnglish: '4-line English',
+    gridMusic: 'Music Staff',
+    gridDots: 'Dot Grid',
     gridAxes: 'X / Y Axes',
+    toggleMargin: 'Red margin',
+    toggleBoldLines: 'Bold lines',
+    primaryTemplates: 'Primary School Worksheets (1-tap)',
+    tplNumLine10: 'Line 0–10',
+    tplNumLine20: 'Line 0–20',
+    tplNumHouse: 'Number House',
+    tplClock: 'Clock Dial',
+    tplCols2: '2 Columns',
+    tplCols3: '3 Columns',
+    tplVenn: 'Venn Diagram',
+    clearTemplatesBtn: 'Remove template',
     importPdf: 'Import PDF',
     exportPdf: 'Export PDF',
     saveLesson: 'Save (.onode)',
@@ -250,6 +322,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
     eraser: 'Silgi',
     shapes: 'Şekiller',
     text: 'Metin',
+    notebookBtn: 'Defter',
     magicBox: 'Araçlar',
     undo: 'Geri',
     redo: 'İleri',
@@ -257,16 +330,33 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
     slideToClear: 'Sayfayı silmek için kaydırın',
     newPage: 'Yeni sayfa',
     deletePage: 'Sayfayı sil',
-    backgrounds: 'Arka Plan & Izgara',
+    backgrounds: 'Arka Plan & Okul Defterleri',
     bgChalkGreen: 'Yeşil tahta',
     bgChalkDark: 'Siyah tahta',
+    bgNotebookWhite: 'Okul defteri',
     bgPaperWarm: 'Sıcak kağıt',
     bgWhite: 'Beyaz tahta',
     gridNone: 'Çizgisiz',
+    gridPrimarySlant: '1. Sınıf Eğik (65°)',
+    gridPrimaryType2: '2. Sınıf Çift Çizgi',
+    gridLarge: 'Büyük Kareli (1. Sınıf)',
     gridSquare: 'Kareli',
     gridRuled: 'Çizgili',
     gridEnglish: '4 Çizgili (EN)',
+    gridMusic: 'Müzik Portesi',
+    gridDots: 'Noktalı',
     gridAxes: 'X / Y Eksenleri',
+    toggleMargin: 'Kırmızı kenar',
+    toggleBoldLines: 'Belirgin çizgi',
+    primaryTemplates: 'İlkokul Ders Şablonları (1 tık)',
+    tplNumLine10: 'Sayı Doğrusu 0–10',
+    tplNumLine20: 'Sayı Doğrusu 0–20',
+    tplNumHouse: 'Sayı Evi',
+    tplClock: 'Öğretim Saati',
+    tplCols2: '2 Sütun',
+    tplCols3: '3 Sütun',
+    tplVenn: 'Venn Şeması',
+    clearTemplatesBtn: 'Şablonu kaldır',
     importPdf: 'PDF Aç',
     exportPdf: 'PDF Kaydet',
     saveLesson: 'Kaydet (.onode)',

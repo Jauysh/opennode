@@ -1,3 +1,4 @@
+import { NOTEBOOK_PRESETS } from './notebooks';
 import type {
   BackgroundTheme,
   BoardDocument,
@@ -22,11 +23,15 @@ export function createId(prefix = 'el'): string {
 export function createBlankPage(
   background: BackgroundTheme = 'chalk-green',
   pattern: GridPattern = 'none',
+  showMargin = false,
+  boldLines = false,
 ): BoardPage {
   return {
     id: createId('page'),
     background,
     pattern,
+    showMargin,
+    boldLines,
     elements: [],
   };
 }
@@ -132,6 +137,14 @@ export class BoardStore {
     this.emit();
   }
 
+  clearAllPageContent(): void {
+    const page = this.activePage;
+    if (page.elements.length === 0) return;
+    this.pushSnapshot(page.id, page.elements);
+    page.elements = [];
+    this.emit();
+  }
+
   undo(): boolean {
     const page = this.activePage;
     const h = this.getHistory(page.id);
@@ -159,12 +172,28 @@ export class BoardStore {
     page.background = background;
     if (pattern !== undefined) {
       page.pattern = pattern;
+      const meta = NOTEBOOK_PRESETS.find((p) => p.pattern === pattern);
+      if (meta && page.showMargin === undefined) {
+        page.showMargin = meta.defaultMargin;
+      }
     }
     this.emit();
   }
 
   setPattern(pattern: GridPattern): void {
-    this.activePage.pattern = pattern;
+    const page = this.activePage;
+    page.pattern = pattern;
+    const meta = NOTEBOOK_PRESETS.find((p) => p.pattern === pattern);
+    if (meta) {
+      page.showMargin = meta.defaultMargin;
+    }
+    this.emit();
+  }
+
+  setNotebookOptions(showMargin: boolean, boldLines: boolean): void {
+    const page = this.activePage;
+    page.showMargin = showMargin;
+    page.boldLines = boldLines;
     this.emit();
   }
 
@@ -172,7 +201,12 @@ export class BoardStore {
     const ref = this.activePage;
     const bg: BackgroundTheme =
       ref.background === 'transparent' ? 'chalk-green' : ref.background;
-    const newPage = createBlankPage(bg, ref.pattern);
+    const newPage = createBlankPage(
+      bg,
+      ref.pattern,
+      Boolean(ref.showMargin),
+      Boolean(ref.boldLines),
+    );
     const insertIdx = afterCurrent ? this.doc.activePageIndex + 1 : this.doc.pages.length;
     this.doc.pages.splice(insertIdx, 0, newPage);
     this.doc.activePageIndex = insertIdx;
@@ -184,7 +218,13 @@ export class BoardStore {
     elements: BoardElement[],
     background: BackgroundTheme = 'chalk-green',
   ): number {
-    const page = createBlankPage(background, 'none');
+    const ref = this.activePage;
+    const page = createBlankPage(
+      background,
+      ref.pattern,
+      Boolean(ref.showMargin),
+      Boolean(ref.boldLines),
+    );
     page.elements = elements;
     const insertIdx = this.doc.activePageIndex + 1;
     this.doc.pages.splice(insertIdx, 0, page);

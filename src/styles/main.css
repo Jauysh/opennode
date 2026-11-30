@@ -490,3 +490,53 @@ body,
   background: rgba(15, 20, 28, 0.88);
   border: 1px solid rgba(255, 255, 255, 0.16);
 }
+
+/* Visual Notebook Ruling Picker Cards (v0.4) */
+.popover-panel.notebook-popover {
+  max-width: 680px;
+  width: min(94vw, 680px);
+}
+
+.notebook-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(122px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.notebook-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 8px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--dock-text);
+  cursor: pointer;
+  text-align: center;
+}
+
+.notebook-card:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.notebook-card.selected {
+  border-color: #34d399;
+  background: var(--accent-glow);
+  color: #6ee7b7;
+}
+
+.notebook-card svg {
+  width: 56px;
+  height: 38px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.65);
+}
+
+.notebook-card-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.2;
+}

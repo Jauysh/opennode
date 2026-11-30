@@ -1,5 +1,6 @@
 import getStroke from 'perfect-freehand';
 import { getElementBounds } from './geometry';
+import { computeNotebookPrimitives } from './notebooks';
 import type {
   BackgroundTheme,
   BoardElement,
@@ -14,6 +15,7 @@ import type {
 export const THEME_COLORS: Record<BackgroundTheme, string> = {
   'chalk-green': '#1B3B2B',
   'chalk-dark': '#181A20',
+  'notebook-white': '#FCFDFF',
   'paper-warm': '#FAF7F0',
   white: '#FFFFFF',
   transparent: 'rgba(0, 0, 0, 0)',
@@ -71,11 +73,14 @@ export function drawBackgroundAndPattern(
   theme: BackgroundTheme,
   pattern: GridPattern,
   vp: ViewportTransform,
+  showMargin = false,
+  boldLines = false,
 ): void {
   ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (theme === 'transparent') {
-    ctx.clearRect(0, 0, width, height);
+    const dpr = window.devicePixelRatio || 1;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, width * dpr, height * dpr);
     ctx.restore();
     return;
   }
@@ -83,79 +88,127 @@ export function drawBackgroundAndPattern(
   ctx.fillStyle = THEME_COLORS[theme];
   ctx.fillRect(0, 0, width, height);
 
-  if (pattern === 'none') {
+  if (pattern === 'none' && !showMargin) {
     ctx.restore();
     return;
   }
 
   const dark = isDarkTheme(theme);
-  const lineCol = dark ? 'rgba(255, 255, 255, 0.13)' : 'rgba(25, 45, 75, 0.13)';
-  const accentCol = dark ? 'rgba(255, 130, 130, 0.28)' : 'rgba(220, 60, 60, 0.30)';
-  const axisCol = dark ? 'rgba(255, 255, 255, 0.48)' : 'rgba(20, 30, 45, 0.55)';
+  const isNotebookPaper = theme === 'notebook-white';
 
-  const step = 44 * vp.scale;
-  if (step >= 10) {
-    const startX = ((vp.panX % step) + step) % step;
-    const startY = ((vp.panY % step) + step) % step;
+  const lineCol = dark
+    ? boldLines
+      ? 'rgba(255, 255, 255, 0.42)'
+      : 'rgba(255, 255, 255, 0.20)'
+    : isNotebookPaper
+      ? boldLines
+        ? 'rgba(37, 99, 235, 0.62)'
+        : 'rgba(59, 130, 246, 0.36)'
+      : boldLines
+        ? 'rgba(30, 41, 59, 0.38)'
+        : 'rgba(30, 41, 59, 0.18)';
 
-    ctx.lineWidth = 1;
+  const dashedCol = dark
+    ? boldLines
+      ? 'rgba(255, 255, 255, 0.28)'
+      : 'rgba(255, 255, 255, 0.14)'
+    : boldLines
+      ? 'rgba(59, 130, 246, 0.42)'
+      : 'rgba(59, 130, 246, 0.24)';
+
+  const redMarginCol = dark
+    ? boldLines
+      ? 'rgba(251, 113, 133, 0.90)'
+      : 'rgba(251, 113, 133, 0.65)'
+    : boldLines
+      ? 'rgba(220, 38, 38, 0.85)'
+      : 'rgba(239, 68, 68, 0.62)';
+
+  const axisCol = dark ? 'rgba(255, 255, 255, 0.62)' : 'rgba(15, 23, 42, 0.68)';
+
+  // Compute visible world-space viewport bounds so lines move & zoom 1:1 with handwriting!
+  const worldBounds: RectBounds = {
+    x: -vp.panX / vp.scale - 20,
+    y: -vp.panY / vp.scale - 20,
+    width: width / vp.scale + 40,
+    height: height / vp.scale + 40,
+  };
+
+  const prims = computeNotebookPrimitives(pattern, worldBounds, showMargin);
+
+  ctx.save();
+  ctx.translate(vp.panX, vp.panY);
+  ctx.scale(vp.scale, vp.scale);
+
+  const baseLw = (boldLines ? 1.8 : 1.15) / vp.scale;
+
+  if (prims.solidLines.length > 0) {
     ctx.strokeStyle = lineCol;
-
-    if (pattern === 'grid' || pattern === 'axes') {
-      ctx.beginPath();
-      for (let x = startX; x < width; x += step) {
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, height);
-      }
-      for (let y = startY; y < height; y += step) {
-        ctx.moveTo(0, y);
-        ctx.lineTo(width, y);
-      }
-      ctx.stroke();
-    } else if (pattern === 'ruled') {
-      ctx.beginPath();
-      for (let y = startY; y < height; y += step) {
-        ctx.moveTo(0, y);
-        ctx.lineTo(width, y);
-      }
-      ctx.stroke();
-    } else if (pattern === 'english-4line') {
-      const band = step * 2.2;
-      const bandStart = ((vp.panY % band) + band) % band - band;
-      for (let base = bandStart; base < height + band; base += band) {
-        const sub = band * 0.22;
-        ctx.strokeStyle = lineCol;
-        ctx.beginPath();
-        ctx.moveTo(0, base);
-        ctx.lineTo(width, base);
-        ctx.moveTo(0, base + sub);
-        ctx.lineTo(width, base + sub);
-        ctx.moveTo(0, base + sub * 3);
-        ctx.lineTo(width, base + sub * 3);
-        ctx.stroke();
-
-        ctx.strokeStyle = accentCol;
-        ctx.beginPath();
-        ctx.moveTo(0, base + sub * 2);
-        ctx.lineTo(width, base + sub * 2);
-        ctx.stroke();
-      }
-    }
-  }
-
-  if (pattern === 'axes') {
-    const originX = width * 0.5 + vp.panX;
-    const originY = height * 0.5 + vp.panY;
-    ctx.strokeStyle = axisCol;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = baseLw;
     ctx.beginPath();
-    ctx.moveTo(0, originY);
-    ctx.lineTo(width, originY);
-    ctx.moveTo(originX, 0);
-    ctx.lineTo(originX, height);
+    for (const seg of prims.solidLines) {
+      ctx.moveTo(seg.x1, seg.y1);
+      ctx.lineTo(seg.x2, seg.y2);
+    }
     ctx.stroke();
   }
 
+  if (prims.dashedLines.length > 0) {
+    ctx.strokeStyle = dashedCol;
+    ctx.lineWidth = baseLw * 0.9;
+    ctx.setLineDash([8 / vp.scale, 6 / vp.scale]);
+    ctx.beginPath();
+    for (const seg of prims.dashedLines) {
+      ctx.moveTo(seg.x1, seg.y1);
+      ctx.lineTo(seg.x2, seg.y2);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  if (prims.accentLines.length > 0) {
+    ctx.strokeStyle = redMarginCol;
+    ctx.lineWidth = baseLw * 1.15;
+    ctx.beginPath();
+    for (const seg of prims.accentLines) {
+      ctx.moveTo(seg.x1, seg.y1);
+      ctx.lineTo(seg.x2, seg.y2);
+    }
+    ctx.stroke();
+  }
+
+  if (prims.axisLines.length > 0) {
+    ctx.strokeStyle = axisCol;
+    ctx.lineWidth = 2.4 / vp.scale;
+    ctx.beginPath();
+    for (const seg of prims.axisLines) {
+      ctx.moveTo(seg.x1, seg.y1);
+      ctx.lineTo(seg.x2, seg.y2);
+    }
+    ctx.stroke();
+  }
+
+  if (prims.dots.length > 0) {
+    ctx.fillStyle = lineCol;
+    const r = (boldLines ? 2.6 : 1.9) / vp.scale;
+    ctx.beginPath();
+    for (const d of prims.dots) {
+      ctx.moveTo(d.x + r, d.y);
+      ctx.arc(d.x, d.y, r, 0, Math.PI * 2);
+    }
+    ctx.fill();
+  }
+
+  if (prims.marginLine) {
+    ctx.strokeStyle = redMarginCol;
+    ctx.lineWidth = (boldLines ? 2.6 : 1.9) / vp.scale;
+    ctx.beginPath();
+    ctx.moveTo(prims.marginLine.x1, prims.marginLine.y1);
+    ctx.lineTo(prims.marginLine.x2, prims.marginLine.y2);
+    ctx.stroke();
+  }
+
+  ctx.restore();
   ctx.restore();
 }
 
@@ -178,8 +231,14 @@ function drawShape(ctx: CanvasRenderingContext2D, el: ShapeElement): void {
       const head = Math.max(14, el.size * 4);
       ctx.beginPath();
       ctx.moveTo(x2, y2);
-      ctx.lineTo(x2 - head * Math.cos(angle - Math.PI / 6), y2 - head * Math.sin(angle - Math.PI / 6));
-      ctx.lineTo(x2 - head * Math.cos(angle + Math.PI / 6), y2 - head * Math.sin(angle + Math.PI / 6));
+      ctx.lineTo(
+        x2 - head * Math.cos(angle - Math.PI / 6),
+        y2 - head * Math.sin(angle - Math.PI / 6),
+      );
+      ctx.lineTo(
+        x2 - head * Math.cos(angle + Math.PI / 6),
+        y2 - head * Math.sin(angle + Math.PI / 6),
+      );
       ctx.closePath();
       ctx.fill();
     }
@@ -211,9 +270,6 @@ export function drawElement(
     ctx.save();
     ctx.fillStyle = el.color;
     ctx.globalAlpha = el.opacity;
-    if (el.tool === 'highlighter') {
-      ctx.globalCompositeOperation = 'source-over';
-    }
     const path = useCache
       ? getCachedStrokePath(el)
       : (() => {
@@ -267,10 +323,20 @@ export function renderBoardPage(
   overrideBg?: BackgroundTheme,
 ): void {
   const dpr = window.devicePixelRatio || 1;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.save();
   ctx.scale(dpr, dpr);
 
-  drawBackgroundAndPattern(ctx, width, height, overrideBg ?? page.background, page.pattern, vp);
+  drawBackgroundAndPattern(
+    ctx,
+    width,
+    height,
+    overrideBg ?? page.background,
+    page.pattern,
+    vp,
+    Boolean(page.showMargin),
+    Boolean(page.boldLines),
+  );
 
   ctx.save();
   ctx.translate(vp.panX, vp.panY);
