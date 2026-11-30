@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import type { PDFDocument, PDFFont, PDFPage } from 'pdf-lib';
 import { createId } from '../engine/store';
 import { THEME_COLORS, isDarkTheme } from '../engine/renderer';
 import type {
@@ -31,18 +31,23 @@ function hexToRgb01(hex: string): { r: number; g: number; b: number } {
   };
 }
 
-function resolveExportInkColor(hex: string, printFriendly: boolean, pageBg: BackgroundTheme) {
+function resolveExportInkColor(
+  rgbFn: typeof import('pdf-lib').rgb,
+  hex: string,
+  printFriendly: boolean,
+  pageBg: BackgroundTheme,
+) {
   const upper = hex.toUpperCase();
   if (printFriendly && isDarkTheme(pageBg)) {
     if (upper === '#FFFFFF' || upper === '#FFF' || upper === '#F8FAFC') {
-      return rgb(0.08, 0.11, 0.16);
+      return rgbFn(0.08, 0.11, 0.16);
     }
     if (upper === '#FACC15' || upper === '#FDE047') {
-      return rgb(0.72, 0.45, 0.02);
+      return rgbFn(0.72, 0.45, 0.02);
     }
   }
   const { r, g, b } = hexToRgb01(hex);
-  return rgb(r, g, b);
+  return rgbFn(r, g, b);
 }
 
 function dataUrlToBytes(dataUrl: string): { mime: string; bytes: Uint8Array } | null {
@@ -62,7 +67,8 @@ export async function exportDocumentToPdfBytes(
   doc: BoardDocument,
   options: PdfExportOptions = {},
 ): Promise<Uint8Array> {
-  const pdf = await PDFDocument.create();
+  const { PDFDocument: PdfDoc, StandardFonts, rgb } = await import('pdf-lib');
+  const pdf = await PdfDoc.create();
   pdf.setTitle(doc.title || 'OpenNode Lesson');
   pdf.setCreator('OpenNode Smartboard');
   const font = await pdf.embedFont(StandardFonts.HelveticaBold);
@@ -105,7 +111,7 @@ export async function exportDocumentToPdfBytes(
     }
 
     // 2. Elements (Note: PDF Y-axis goes bottom-up, so yPdf = H - yCanvas)
-    await renderPageElementsToPdf(pdf, page, boardPage, H, printFriendly, font);
+    await renderPageElementsToPdf(pdf, page, boardPage, H, printFriendly, font, rgb);
   }
 
   return pdf.save();
@@ -113,11 +119,12 @@ export async function exportDocumentToPdfBytes(
 
 async function renderPageElementsToPdf(
   pdf: PDFDocument,
-  page: ReturnType<PDFDocument['addPage']>,
+  page: PDFPage,
   boardPage: BoardPage,
   H: number,
   printFriendly: boolean,
-  font: Awaited<ReturnType<PDFDocument['embedFont']>>,
+  font: PDFFont,
+  rgbFn: typeof import('pdf-lib').rgb,
 ): Promise<void> {
   for (const el of boardPage.elements) {
     if (el.type === 'image') {
@@ -141,7 +148,7 @@ async function renderPageElementsToPdf(
 
     if (el.type === 'stroke') {
       if (el.points.length === 0) continue;
-      const color = resolveExportInkColor(el.color, printFriendly, boardPage.background);
+      const color = resolveExportInkColor(rgbFn, el.color, printFriendly, boardPage.background);
       const opacity = el.tool === 'highlighter' ? 0.38 : el.opacity;
       if (el.points.length === 1) {
         const p = el.points[0];
@@ -169,7 +176,7 @@ async function renderPageElementsToPdf(
     }
 
     if (el.type === 'shape') {
-      const color = resolveExportInkColor(el.color, printFriendly, boardPage.background);
+      const color = resolveExportInkColor(rgbFn, el.color, printFriendly, boardPage.background);
       const { x1, y1, x2, y2 } = el;
       if (el.shape === 'line' || el.shape === 'arrow') {
         page.drawLine({
@@ -224,7 +231,7 @@ async function renderPageElementsToPdf(
     }
 
     if (el.type === 'text') {
-      const color = resolveExportInkColor(el.color, printFriendly, boardPage.background);
+      const color = resolveExportInkColor(rgbFn, el.color, printFriendly, boardPage.background);
       // Strip non-WinAnsi characters only for StandardFonts fallback safety
       const safeLines = el.text.split('\n');
       safeLines.forEach((line, idx) => {

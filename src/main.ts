@@ -13,9 +13,18 @@ import {
 } from './engine/gestures';
 import { drawElement, isDarkTheme, renderBoardPage } from './engine/renderer';
 import { BoardStore, createId } from './engine/store';
+import {
+  clampPointToSplitZone,
+  getSplitZoneIndex,
+  measureAngleDegrees,
+  snapPointToRulerEdge,
+  type SplitCount,
+  type StudentZoneConfig,
+} from './engine/tools';
 import type {
   ActiveTool,
   BackgroundTheme,
+  BoardElement,
   GridPattern,
   LanguageCode,
   RectBounds,
@@ -33,21 +42,50 @@ import {
   triggerBrowserDownload,
 } from './storage/autosave';
 import { openClassroomModal } from './ui/classroomModal';
+import {
+  buildCompassStroke,
+  drawClassroomInstruments,
+  mountClassroomTimerWidget,
+  mountRandomStudentWidget,
+  type ActiveInstruments,
+} from './ui/classroomWidgets';
 import { ICONS } from './ui/icons';
 
 const CHALK_PALETTE = ['#FFFFFF', '#FACC15', '#38BDF8', '#FB7185', '#4ADE80', '#1E293B'];
 const PEN_SIZES = [3, 5, 9, 14];
 
-type PopoverKind = 'menu' | 'pen' | 'eraser' | 'shapes' | 'backgrounds' | 'pages' | null;
+type PopoverKind = 'menu' | 'pen' | 'eraser' | 'shapes' | 'tools' | 'pages' | null;
+type OverlayMode = 'board' | 'cursor' | 'pen' | 'eraser' | 'crop';
 
 interface ActivePointerState {
   pointerId: number;
   clientX: number;
   clientY: number;
-  mode: 'ink' | 'palm-erase' | 'eraser' | 'shape' | 'lasso-box' | 'lasso-move' | 'touch-pan';
+  mode:
+    | 'ink'
+    | 'palm-erase'
+    | 'eraser'
+    | 'shape'
+    | 'lasso-box'
+    | 'lasso-move'
+    | 'touch-pan'
+    | 'crop-box'
+    | 'ruler-move'
+    | 'ruler-rotate'
+    | 'protractor-move'
+    | 'protractor-ray'
+    | 'compass-pivot'
+    | 'compass-draw'
+    | 'spotlight-move'
+    | 'curtain-drag';
+  zoneIndex?: number;
   eraserRadius?: number;
   stroke?: StrokeElement;
   shape?: ShapeElement;
+  compassStartRad?: number;
+  compassLastRad?: number;
+  offsetX?: number;
+  offsetY?: number;
   startWorldX: number;
   startWorldY: number;
   lastWorldX: number;
@@ -59,6 +97,25 @@ class OpenNodeApp {
   private classroomSession = new EphemeralClassroomSession();
   private lang: LanguageCode = (localStorage.getItem('opennode_lang') as LanguageCode) || 'ro';
   private dockSwapped = localStorage.getItem('opennode_swapped') === '1';
+
+  private overlayMode: OverlayMode = 'board';
+  private overlayElements: BoardElement[] = [];
+  private cropScreenRect: RectBounds | null = null;
+
+  private splitCount: SplitCount = 1;
+  private studentZones: StudentZoneConfig[] = [
+    { color: '#FFFFFF', tool: 'pen' },
+    { color: '#FACC15', tool: 'pen' },
+    { color: '#38BDF8', tool: 'pen' },
+  ];
+
+  private instruments: ActiveInstruments = {
+    ruler: null,
+    protractor: null,
+    compass: null,
+    spotlight: null,
+    curtainY: null,
+  };
 
   private tool: ActiveTool = 'pen';
   private penColor = '#FFFFFF';
@@ -103,9 +160,7 @@ class OpenNodeApp {
     this.liveCanvas = target.querySelector('.live-canvas')!;
     this.uiLayer = target.querySelector('.ui-shell')!;
 
-    this.boardCtx =
-      this.boardCanvas.getContext('2d', { desynchronized: true }) ||
-      this.boardCanvas.getContext('2d')!;
+    this.boardCtx = this.boardCanvas.getContext('2d')!;
     this.liveCtx = this.liveCanvas.getContext('2d')!;
 
     this.resizeCanvases();
@@ -113,9 +168,12 @@ class OpenNodeApp {
     window.addEventListener('pagehide', () => this.classroomSession.logout());
     window.addEventListener('keydown', (e) => this.handleKeyDown(e));
 
+    await this.bindTauriOverlayEvents();
     this.bindCanvasPointers();
+
     this.store.subscribe(() => {
       this.renderBoard();
+      this.renderLiveLayer();
       this.renderUiShell();
       this.scheduleAutosave();
     });
@@ -123,6 +181,25 @@ class OpenNodeApp {
     this.renderBoard();
     this.renderLiveLayer();
     this.renderUiShell();
+  }
+
+  private async bindTauriOverlayEvents(): Promise<void> {
+    if (!isTauriRuntime()) return;
+    const { listen } = await import('@tauri-apps/api/event');
+    await listen<{ mode: OverlayMode }>('overlay-mode-changed', (ev) => {
+      this.overlayMode = ev.payload.mode;
+      this.cropScreenRect = null;
+      if (this.overlayMode !== 'board') {
+        this.viewport = { panX: 0, panY: 0, scale: 1 };
+      }
+      this.renderBoard();
+      this.renderLiveLayer();
+      this.renderUiShell();
+    });
+    await listen('clear-overlay-ink', () => {
+      this.overlayElements = [];
+      this.renderBoard();
+    });
   }
 
   private scheduleAutosave(): void {
@@ -153,10 +230,210 @@ class OpenNodeApp {
       e.preventDefault();
       this.store.redo();
     } else if (e.key === 'Escape') {
+      if (this.overlayMode === 'crop') {
+        this.cropScreenRect = null;
+        void this.setOverlayMode('board');
+        return;
+      }
       this.closePopover();
       this.selectedIds.clear();
+      this.instruments.spotlight = null;
+      this.instruments.curtainY = null;
       this.renderBoard();
+      this.renderLiveLayer();
     }
+  }
+
+  private tryInterceptInstrumentPointer(
+    pointerId: number,
+    sx: number,
+    sy: number,
+  ): boolean {
+    // 1. Curtain handle
+    if (this.instruments.curtainY !== null) {
+      if (Math.abs(sy - this.instruments.curtainY) <= 24) {
+        this.pointers.set(pointerId, {
+          pointerId,
+          clientX: sx,
+          clientY: sy,
+          mode: 'curtain-drag',
+          startWorldX: sx,
+          startWorldY: sy,
+          lastWorldX: sx,
+          lastWorldY: sy,
+        });
+        return true;
+      }
+    }
+
+    // 2. Spotlight ring
+    if (this.instruments.spotlight) {
+      const sp = this.instruments.spotlight;
+      const dist = Math.hypot(sx - sp.x, sy - sp.y);
+      if (Math.abs(dist - sp.r) <= 32 || dist < sp.r * 0.45) {
+        this.pointers.set(pointerId, {
+          pointerId,
+          clientX: sx,
+          clientY: sy,
+          mode: 'spotlight-move',
+          offsetX: sx - sp.x,
+          offsetY: sy - sp.y,
+          startWorldX: sx,
+          startWorldY: sy,
+          lastWorldX: sx,
+          lastWorldY: sy,
+        });
+        return true;
+      }
+    }
+
+    // 3. Magnetic Ruler handles & body
+    if (this.instruments.ruler) {
+      const r = this.instruments.ruler;
+      const dx = sx - r.x;
+      const dy = sy - r.y;
+      const cos = Math.cos(-r.angleRad);
+      const sin = Math.sin(-r.angleRad);
+      const lx = dx * cos - dy * sin;
+      const ly = dx * sin + dy * cos;
+      const hw = r.length * 0.5;
+      const hh = r.thickness * 0.5;
+
+      // Close circle (-hw + 20, 0)
+      if (Math.hypot(lx - (-hw + 20), ly) <= 18) {
+        this.instruments.ruler = null;
+        this.renderLiveLayer();
+        return true;
+      }
+      // Rotate handle (+hw - 20, 0)
+      if (Math.hypot(lx - (hw - 20), ly) <= 20) {
+        this.pointers.set(pointerId, {
+          pointerId,
+          clientX: sx,
+          clientY: sy,
+          mode: 'ruler-rotate',
+          startWorldX: sx,
+          startWorldY: sy,
+          lastWorldX: sx,
+          lastWorldY: sy,
+        });
+        return true;
+      }
+      // Body interior (leave outer 10px edge free for magnetic pen drawing!)
+      if (Math.abs(lx) <= hw - 8 && Math.abs(ly) <= hh - 10) {
+        this.pointers.set(pointerId, {
+          pointerId,
+          clientX: sx,
+          clientY: sy,
+          mode: 'ruler-move',
+          offsetX: sx - r.x,
+          offsetY: sy - r.y,
+          startWorldX: sx,
+          startWorldY: sy,
+          lastWorldX: sx,
+          lastWorldY: sy,
+        });
+        return true;
+      }
+    }
+
+    // 4. Protractor handles & body
+    if (this.instruments.protractor) {
+      const pr = this.instruments.protractor;
+      const rayRad = (pr.rayAngleDeg * Math.PI) / 180;
+      const rx = pr.x + Math.cos(rayRad) * (pr.radius + 14);
+      const ry = pr.y - Math.sin(rayRad) * (pr.radius + 14);
+      if (Math.hypot(sx - rx, sy - ry) <= 22) {
+        this.pointers.set(pointerId, {
+          pointerId,
+          clientX: sx,
+          clientY: sy,
+          mode: 'protractor-ray',
+          startWorldX: sx,
+          startWorldY: sy,
+          lastWorldX: sx,
+          lastWorldY: sy,
+        });
+        return true;
+      }
+      if (Math.hypot(sx - (pr.x - pr.radius + 24), sy - (pr.y - 18)) <= 18) {
+        this.instruments.protractor = null;
+        this.renderLiveLayer();
+        return true;
+      }
+      const dist = Math.hypot(sx - pr.x, sy - pr.y);
+      if (dist <= pr.radius - 14 && sy <= pr.y + 8) {
+        this.pointers.set(pointerId, {
+          pointerId,
+          clientX: sx,
+          clientY: sy,
+          mode: 'protractor-move',
+          offsetX: sx - pr.x,
+          offsetY: sy - pr.y,
+          startWorldX: sx,
+          startWorldY: sy,
+          lastWorldX: sx,
+          lastWorldY: sy,
+        });
+        return true;
+      }
+    }
+
+    // 5. Compass pivot, close button, and pen tip
+    if (this.instruments.compass) {
+      const cp = this.instruments.compass;
+      const penX = cp.cx + Math.cos(cp.angleRad) * cp.radius;
+      const penY = cp.cy + Math.sin(cp.angleRad) * cp.radius;
+      const hingeX = (cp.cx + penX) * 0.5;
+      const hingeY = Math.min(cp.cy, penY) - 65;
+
+      if (Math.hypot(sx - hingeX, sy - hingeY) <= 18) {
+        this.instruments.compass = null;
+        this.renderLiveLayer();
+        return true;
+      }
+      if (Math.hypot(sx - cp.cx, sy - cp.cy) <= 20) {
+        this.pointers.set(pointerId, {
+          pointerId,
+          clientX: sx,
+          clientY: sy,
+          mode: 'compass-pivot',
+          offsetX: sx - cp.cx,
+          offsetY: sy - cp.cy,
+          startWorldX: sx,
+          startWorldY: sy,
+          lastWorldX: sx,
+          lastWorldY: sy,
+        });
+        return true;
+      }
+      if (Math.hypot(sx - penX, sy - penY) <= 24) {
+        const a0 = Math.atan2(sy - cp.cy, sx - cp.cx);
+        this.pointers.set(pointerId, {
+          pointerId,
+          clientX: sx,
+          clientY: sy,
+          mode: 'compass-draw',
+          compassStartRad: a0,
+          compassLastRad: a0,
+          startWorldX: sx,
+          startWorldY: sy,
+          lastWorldX: sx,
+          lastWorldY: sy,
+        });
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private applyMagneticSnapScreen(sx: number, sy: number): { x: number; y: number } {
+    if (this.instruments.ruler) {
+      const snapped = snapPointToRulerEdge(sx, sy, this.instruments.ruler, 26);
+      if (snapped.snapped) return { x: snapped.x, y: snapped.y };
+    }
+    return { x: sx, y: sy };
   }
 
   private bindCanvasPointers(): void {
@@ -167,46 +444,105 @@ class OpenNodeApp {
       if (this.popover) this.closePopover();
       c.setPointerCapture(e.pointerId);
 
+      // Screen Crop Mode
+      if (this.overlayMode === 'crop') {
+        this.cropScreenRect = { x: e.clientX, y: e.clientY, width: 0, height: 0 };
+        this.pointers.set(e.pointerId, {
+          pointerId: e.pointerId,
+          clientX: e.clientX,
+          clientY: e.clientY,
+          mode: 'crop-box',
+          startWorldX: e.clientX,
+          startWorldY: e.clientY,
+          lastWorldX: e.clientX,
+          lastWorldY: e.clientY,
+        });
+        this.renderLiveLayer();
+        return;
+      }
+
+      if (this.overlayMode === 'cursor') return;
+
+      // Classroom Geometry / Spotlight / Curtain manipulation
+      if (
+        this.overlayMode === 'board' &&
+        this.tryInterceptInstrumentPointer(e.pointerId, e.clientX, e.clientY)
+      ) {
+        return;
+      }
+
+      const zoneIdx =
+        this.overlayMode === 'board' && this.splitCount > 1
+          ? getSplitZoneIndex(e.clientX, window.innerWidth, this.splitCount)
+          : undefined;
+
+      const clampedScreen =
+        zoneIdx !== undefined
+          ? clampPointToSplitZone(
+              e.clientX,
+              e.clientY,
+              window.innerWidth,
+              window.innerHeight,
+              zoneIdx,
+              this.splitCount,
+            )
+          : this.applyMagneticSnapScreen(e.clientX, e.clientY);
+
       const gesture = classifyPointerGesture({
         pointerId: e.pointerId,
         pointerType: e.pointerType,
-        clientX: e.clientX,
-        clientY: e.clientY,
+        clientX: clampedScreen.x,
+        clientY: clampedScreen.y,
         width: e.width,
         height: e.height,
         pressure: e.pressure,
       });
 
-      const world = screenToWorld(e.clientX, e.clientY, this.viewport);
+      const world = screenToWorld(clampedScreen.x, clampedScreen.y, this.viewport);
+      const effectiveTool: ActiveTool =
+        this.overlayMode === 'pen'
+          ? 'pen'
+          : this.overlayMode === 'eraser'
+            ? 'eraser'
+            : zoneIdx !== undefined
+              ? this.studentZones[zoneIdx].tool
+              : this.tool;
 
-      // 1. Automatic IR Palm / Fist Erase
+      // 1. IR Palm Erase
       if (gesture.kind === 'palm-erase') {
-        this.store.beginTransaction();
+        if (this.overlayMode === 'board') this.store.beginTransaction();
         const rWorld = gesture.eraserRadius / this.viewport.scale;
         this.pointers.set(e.pointerId, {
           pointerId: e.pointerId,
-          clientX: e.clientX,
-          clientY: e.clientY,
+          clientX: clampedScreen.x,
+          clientY: clampedScreen.y,
           mode: 'palm-erase',
+          zoneIndex: zoneIdx,
           eraserRadius: gesture.eraserRadius,
           startWorldX: world.x,
           startWorldY: world.y,
           lastWorldX: world.x,
           lastWorldY: world.y,
         });
-        this.activeEraserIndicator = { x: e.clientX, y: e.clientY, r: gesture.eraserRadius };
-        this.store.updateElementsLive(
-          eraseElementsAtPoint(this.store.activePage.elements, world.x, world.y, rWorld),
-        );
+        this.activeEraserIndicator = {
+          x: clampedScreen.x,
+          y: clampedScreen.y,
+          r: gesture.eraserRadius,
+        };
+        this.eraseAtWorld(world.x, world.y, rWorld, zoneIdx);
         this.renderLiveLayer();
         return;
       }
 
-      // 2. Check if 2nd finger arrived -> switch both to smooth 2-finger pinch/pan
-      if (e.pointerType === 'touch' && this.pointers.size === 1) {
+      // 2. 2-Finger Pinch/Pan (disabled in Split-Board or Desktop Overlay so multiple students can write simultaneously!)
+      if (
+        this.overlayMode === 'board' &&
+        this.splitCount === 1 &&
+        e.pointerType === 'touch' &&
+        this.pointers.size === 1
+      ) {
         const first = [...this.pointers.values()][0];
-        if (first.mode !== 'palm-erase') {
-          // Cancel transient tiny 1-finger stroke before committing
+        if (first.mode === 'ink' || first.mode === 'shape') {
           first.stroke = undefined;
           first.shape = undefined;
           first.mode = 'touch-pan';
@@ -229,37 +565,40 @@ class OpenNodeApp {
         }
       }
 
-      // 3. Inline Text tool
-      if (this.tool === 'text') {
-        this.spawnFloatingTextInput(e.clientX, e.clientY, world.x, world.y);
+      // 3. Text
+      if (effectiveTool === 'text' && this.overlayMode === 'board') {
+        this.spawnFloatingTextInput(clampedScreen.x, clampedScreen.y, world.x, world.y);
         return;
       }
 
-      // 4. Explicit Eraser tool
-      if (this.tool === 'eraser') {
-        this.store.beginTransaction();
+      // 4. Eraser
+      if (effectiveTool === 'eraser') {
+        if (this.overlayMode === 'board') this.store.beginTransaction();
         const rWorld = this.eraserRadius / this.viewport.scale;
         this.pointers.set(e.pointerId, {
           pointerId: e.pointerId,
-          clientX: e.clientX,
-          clientY: e.clientY,
+          clientX: clampedScreen.x,
+          clientY: clampedScreen.y,
           mode: 'eraser',
+          zoneIndex: zoneIdx,
           eraserRadius: this.eraserRadius,
           startWorldX: world.x,
           startWorldY: world.y,
           lastWorldX: world.x,
           lastWorldY: world.y,
         });
-        this.activeEraserIndicator = { x: e.clientX, y: e.clientY, r: this.eraserRadius };
-        this.store.updateElementsLive(
-          eraseElementsAtPoint(this.store.activePage.elements, world.x, world.y, rWorld),
-        );
+        this.activeEraserIndicator = {
+          x: clampedScreen.x,
+          y: clampedScreen.y,
+          r: this.eraserRadius,
+        };
+        this.eraseAtWorld(world.x, world.y, rWorld, zoneIdx);
         this.renderLiveLayer();
         return;
       }
 
-      // 5. Select / Lasso tool
-      if (this.tool === 'select') {
+      // 5. Select / Lasso
+      if (effectiveTool === 'select' && this.overlayMode === 'board') {
         const hitUnderFinger = hitTestElementsInRect(this.store.activePage.elements, {
           x: world.x - 8,
           y: world.y - 8,
@@ -271,8 +610,8 @@ class OpenNodeApp {
           this.store.beginTransaction();
           this.pointers.set(e.pointerId, {
             pointerId: e.pointerId,
-            clientX: e.clientX,
-            clientY: e.clientY,
+            clientX: clampedScreen.x,
+            clientY: clampedScreen.y,
             mode: 'lasso-move',
             startWorldX: world.x,
             startWorldY: world.y,
@@ -284,8 +623,8 @@ class OpenNodeApp {
           this.lassoRect = { x: world.x, y: world.y, width: 0, height: 0 };
           this.pointers.set(e.pointerId, {
             pointerId: e.pointerId,
-            clientX: e.clientX,
-            clientY: e.clientY,
+            clientX: clampedScreen.x,
+            clientY: clampedScreen.y,
             mode: 'lasso-box',
             startWorldX: world.x,
             startWorldY: world.y,
@@ -298,8 +637,8 @@ class OpenNodeApp {
         return;
       }
 
-      // 6. Shape tool
-      if (this.tool === 'shape') {
+      // 6. Shape
+      if (effectiveTool === 'shape' && this.overlayMode === 'board') {
         const shape: ShapeElement = {
           id: createId('shape'),
           type: 'shape',
@@ -310,12 +649,14 @@ class OpenNodeApp {
           y2: world.y,
           color: this.penColor,
           size: this.penSize,
+          zoneIndex: zoneIdx,
         };
         this.pointers.set(e.pointerId, {
           pointerId: e.pointerId,
-          clientX: e.clientX,
-          clientY: e.clientY,
+          clientX: clampedScreen.x,
+          clientY: clampedScreen.y,
           mode: 'shape',
+          zoneIndex: zoneIdx,
           shape,
           startWorldX: world.x,
           startWorldY: world.y,
@@ -326,22 +667,33 @@ class OpenNodeApp {
         return;
       }
 
-      // 7. Pen or Highlighter stroke
-      const isHi = this.tool === 'highlighter';
+      // 7. Pen or Highlighter
+      const isHi = effectiveTool === 'highlighter';
+      const strokeColor =
+        zoneIdx !== undefined
+          ? this.studentZones[zoneIdx].color
+          : isHi
+            ? this.highlighterColor
+            : this.overlayMode !== 'board' && this.penColor === '#FFFFFF'
+              ? '#EF4444' // Bright red ink by default on desktop overlay so it stands out on white slides!
+              : this.penColor;
+
       const stroke: StrokeElement = {
         id: createId('ink'),
         type: 'stroke',
         tool: isHi ? 'highlighter' : 'pen',
-        color: isHi ? this.highlighterColor : this.penColor,
+        color: strokeColor,
         size: isHi ? 22 : this.penSize,
         opacity: isHi ? 0.36 : 1,
+        zoneIndex: zoneIdx,
         points: [{ x: world.x, y: world.y, pressure: e.pressure || 0.5 }],
       };
       this.pointers.set(e.pointerId, {
         pointerId: e.pointerId,
-        clientX: e.clientX,
-        clientY: e.clientY,
+        clientX: clampedScreen.x,
+        clientY: clampedScreen.y,
         mode: 'ink',
+        zoneIndex: zoneIdx,
         stroke,
         startWorldX: world.x,
         startWorldY: world.y,
@@ -358,8 +710,94 @@ class OpenNodeApp {
       state.clientX = e.clientX;
       state.clientY = e.clientY;
 
-      // Check dynamic palm expansion mid-stroke on IR panels
-      if (state.mode === 'ink' && e.pointerType === 'touch' && state.stroke && state.stroke.points.length < 5) {
+      // Instrument drags
+      if (state.mode === 'curtain-drag') {
+        this.instruments.curtainY = Math.max(40, Math.min(window.innerHeight - 90, e.clientY));
+        this.renderLiveLayer();
+        return;
+      }
+      if (state.mode === 'spotlight-move' && this.instruments.spotlight) {
+        this.instruments.spotlight.x = e.clientX - (state.offsetX ?? 0);
+        this.instruments.spotlight.y = e.clientY - (state.offsetY ?? 0);
+        this.renderLiveLayer();
+        return;
+      }
+      if (state.mode === 'ruler-move' && this.instruments.ruler) {
+        this.instruments.ruler.x = e.clientX - (state.offsetX ?? 0);
+        this.instruments.ruler.y = e.clientY - (state.offsetY ?? 0);
+        this.renderLiveLayer();
+        return;
+      }
+      if (state.mode === 'ruler-rotate' && this.instruments.ruler) {
+        this.instruments.ruler.angleRad = Math.atan2(
+          e.clientY - this.instruments.ruler.y,
+          e.clientX - this.instruments.ruler.x,
+        );
+        this.renderLiveLayer();
+        return;
+      }
+      if (state.mode === 'protractor-move' && this.instruments.protractor) {
+        this.instruments.protractor.x = e.clientX - (state.offsetX ?? 0);
+        this.instruments.protractor.y = e.clientY - (state.offsetY ?? 0);
+        this.renderLiveLayer();
+        return;
+      }
+      if (state.mode === 'protractor-ray' && this.instruments.protractor) {
+        const pr = this.instruments.protractor;
+        pr.rayAngleDeg = measureAngleDegrees(pr.x, pr.y, e.clientX, e.clientY, pr.angleRad);
+        this.renderLiveLayer();
+        return;
+      }
+      if (state.mode === 'compass-pivot' && this.instruments.compass) {
+        this.instruments.compass.cx = e.clientX - (state.offsetX ?? 0);
+        this.instruments.compass.cy = e.clientY - (state.offsetY ?? 0);
+        this.renderLiveLayer();
+        return;
+      }
+      if (state.mode === 'compass-draw' && this.instruments.compass) {
+        const cp = this.instruments.compass;
+        const currRad = Math.atan2(e.clientY - cp.cy, e.clientX - cp.cx);
+        let delta = currRad - (state.compassLastRad ?? currRad);
+        if (delta > Math.PI) delta -= Math.PI * 2;
+        if (delta < -Math.PI) delta += Math.PI * 2;
+        const nextTotal = (state.compassLastRad ?? currRad) + delta;
+        state.compassLastRad = nextTotal;
+        cp.angleRad = currRad;
+        // Live preview stroke
+        state.stroke = buildCompassStroke(
+          cp.cx,
+          cp.cy,
+          cp.radius,
+          state.compassStartRad ?? currRad,
+          nextTotal,
+          this.penColor,
+          this.penSize,
+          this.viewport.scale,
+          this.viewport.panX,
+          this.viewport.panY,
+        );
+        this.renderLiveLayer();
+        return;
+      }
+
+      if (state.mode === 'crop-box') {
+        this.cropScreenRect = normalizeRect(
+          state.startWorldX,
+          state.startWorldY,
+          e.clientX,
+          e.clientY,
+        );
+        this.renderLiveLayer();
+        return;
+      }
+
+      // Dynamic IR palm expansion mid-stroke
+      if (
+        state.mode === 'ink' &&
+        e.pointerType === 'touch' &&
+        state.stroke &&
+        state.stroke.points.length < 5
+      ) {
         const g = classifyPointerGesture({
           pointerId: e.pointerId,
           pointerType: e.pointerType,
@@ -373,7 +811,7 @@ class OpenNodeApp {
           state.stroke = undefined;
           state.mode = 'palm-erase';
           state.eraserRadius = g.eraserRadius;
-          this.store.beginTransaction();
+          if (this.overlayMode === 'board') this.store.beginTransaction();
         }
       }
 
@@ -397,12 +835,28 @@ class OpenNodeApp {
         return;
       }
 
-      const world = screenToWorld(e.clientX, e.clientY, this.viewport);
+      const mapScreen = (sx: number, sy: number) => {
+        if (state.zoneIndex !== undefined) {
+          return clampPointToSplitZone(
+            sx,
+            sy,
+            window.innerWidth,
+            window.innerHeight,
+            state.zoneIndex,
+            this.splitCount,
+          );
+        }
+        return this.applyMagneticSnapScreen(sx, sy);
+      };
+
+      const ptScreen = mapScreen(e.clientX, e.clientY);
+      const world = screenToWorld(ptScreen.x, ptScreen.y, this.viewport);
 
       if (state.mode === 'ink' && state.stroke) {
         const coalesced = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
         for (const ce of coalesced) {
-          const w = screenToWorld(ce.clientX, ce.clientY, this.viewport);
+          const mapped = mapScreen(ce.clientX, ce.clientY);
+          const w = screenToWorld(mapped.x, mapped.y, this.viewport);
           state.stroke.points.push({ x: w.x, y: w.y, pressure: ce.pressure || 0.5 });
         }
         this.renderLiveLayer();
@@ -412,10 +866,8 @@ class OpenNodeApp {
       if (state.mode === 'palm-erase' || state.mode === 'eraser') {
         const rScreen = state.eraserRadius ?? this.eraserRadius;
         const rWorld = rScreen / this.viewport.scale;
-        this.activeEraserIndicator = { x: e.clientX, y: e.clientY, r: rScreen };
-        this.store.updateElementsLive(
-          eraseElementsAtPoint(this.store.activePage.elements, world.x, world.y, rWorld),
-        );
+        this.activeEraserIndicator = { x: ptScreen.x, y: ptScreen.y, r: rScreen };
+        this.eraseAtWorld(world.x, world.y, rWorld, state.zoneIndex);
         this.renderLiveLayer();
         return;
       }
@@ -449,15 +901,32 @@ class OpenNodeApp {
       if (!state) return;
       this.pointers.delete(e.pointerId);
 
-      if (state.mode === 'ink' && state.stroke && state.stroke.points.length > 0) {
-        this.store.addElement(state.stroke);
+      if (state.mode === 'crop-box' && this.cropScreenRect) {
+        const rect = this.cropScreenRect;
+        this.cropScreenRect = null;
+        this.renderLiveLayer();
+        if (rect.width >= 24 && rect.height >= 24) {
+          void this.executeScreenCropToBoard(rect);
+        }
+        return;
+      }
+
+      if ((state.mode === 'ink' || state.mode === 'compass-draw') && state.stroke && state.stroke.points.length > 0) {
+        if (this.overlayMode === 'board') {
+          this.store.addElement(state.stroke);
+        } else {
+          this.overlayElements = [...this.overlayElements, state.stroke];
+          this.renderBoard();
+        }
       } else if (state.mode === 'shape' && state.shape) {
         if (Math.hypot(state.shape.x2 - state.shape.x1, state.shape.y2 - state.shape.y1) > 4) {
           this.store.addElement(state.shape);
         }
       } else if (state.mode === 'palm-erase' || state.mode === 'eraser' || state.mode === 'lasso-move') {
         this.activeEraserIndicator = null;
-        this.store.commitTransaction();
+        if (this.overlayMode === 'board') {
+          this.store.commitTransaction();
+        }
       } else if (state.mode === 'lasso-box' && this.lassoRect) {
         const hits = hitTestElementsInRect(this.store.activePage.elements, this.lassoRect);
         this.selectedIds = new Set(hits);
@@ -474,10 +943,10 @@ class OpenNodeApp {
     c.addEventListener('pointerup', finishPointer);
     c.addEventListener('pointercancel', finishPointer);
 
-    // Wheel zoom/pan for teacher laptop / mouse convenience
     c.addEventListener(
       'wheel',
       (e) => {
+        if (this.overlayMode !== 'board' || this.splitCount > 1) return;
         e.preventDefault();
         if (e.ctrlKey || e.metaKey) {
           const factor = e.deltaY < 0 ? 1.08 : 0.92;
@@ -498,6 +967,76 @@ class OpenNodeApp {
       },
       { passive: false },
     );
+  }
+
+  private eraseAtWorld(wx: number, wy: number, rWorld: number, zoneIdx?: number): void {
+    if (this.overlayMode === 'board') {
+      this.store.updateElementsLive(
+        eraseElementsAtPoint(this.store.activePage.elements, wx, wy, rWorld, zoneIdx),
+      );
+    } else {
+      this.overlayElements = eraseElementsAtPoint(this.overlayElements, wx, wy, rWorld);
+      this.renderBoard();
+    }
+  }
+
+  private async executeScreenCropToBoard(rect: RectBounds): Promise<void> {
+    try {
+      let dataUrl: string;
+      if (isTauriRuntime()) {
+        const { invoke } = await import('@tauri-apps/api/core');
+        dataUrl = await invoke<string>('capture_screen_region', {
+          x: rect.x,
+          y: rect.y,
+          width: rect.width,
+          height: rect.height,
+          scaleFactor: window.devicePixelRatio || 1,
+        });
+        await invoke('set_desktop_overlay_mode', { mode: 'board' });
+      } else {
+        // Browser dev fallback: crop current board canvas region
+        const off = document.createElement('canvas');
+        off.width = Math.round(rect.width);
+        off.height = Math.round(rect.height);
+        const octx = off.getContext('2d')!;
+        const dpr = window.devicePixelRatio || 1;
+        octx.drawImage(
+          this.boardCanvas,
+          rect.x * dpr,
+          rect.y * dpr,
+          rect.width * dpr,
+          rect.height * dpr,
+          0,
+          0,
+          off.width,
+          off.height,
+        );
+        dataUrl = off.toDataURL('image/png');
+        this.overlayMode = 'board';
+      }
+
+      const cx = Math.round((window.innerWidth - rect.width) * 0.5);
+      const cy = Math.round((window.innerHeight - rect.height) * 0.42);
+      this.viewport = { panX: 0, panY: 0, scale: 1 };
+      this.store.insertPageWithElements(
+        [
+          {
+            id: createId('snip'),
+            type: 'image',
+            x: Math.max(24, cx),
+            y: Math.max(24, cy),
+            width: Math.round(rect.width),
+            height: Math.round(rect.height),
+            dataUrl,
+            locked: false,
+          },
+        ],
+        this.store.activePage.background,
+      );
+      this.renderUiShell();
+    } catch (err) {
+      this.showToast(String(err));
+    }
   }
 
   private spawnFloatingTextInput(sx: number, sy: number, wx: number, wy: number): void {
@@ -541,6 +1080,25 @@ class OpenNodeApp {
   }
 
   private renderBoard(): void {
+    if (this.overlayMode !== 'board') {
+      renderBoardPage(
+        this.boardCtx,
+        window.innerWidth,
+        window.innerHeight,
+        {
+          id: 'overlay',
+          background: 'transparent',
+          pattern: 'none',
+          elements: this.overlayElements,
+        },
+        { panX: 0, panY: 0, scale: 1 },
+        new Set(),
+        () => this.renderBoard(),
+        'transparent',
+      );
+      return;
+    }
+
     renderBoardPage(
       this.boardCtx,
       window.innerWidth,
@@ -554,6 +1112,8 @@ class OpenNodeApp {
 
   private renderLiveLayer(): void {
     const dpr = window.devicePixelRatio || 1;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
     const ctx = this.liveCtx;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this.liveCanvas.width, this.liveCanvas.height);
@@ -561,7 +1121,29 @@ class OpenNodeApp {
     ctx.save();
     ctx.scale(dpr, dpr);
 
-    // World-space live strokes, shapes, and lasso rect
+    // 1. Multi-Student Split-Board Column Dividers & Headers
+    if (this.overlayMode === 'board' && this.splitCount > 1) {
+      const colW = w / this.splitCount;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([10, 8]);
+      for (let i = 1; i < this.splitCount; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * colW, 0);
+        ctx.lineTo(i * colW, h);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.font = '700 14px system-ui, sans-serif';
+      for (let i = 0; i < this.splitCount; i++) {
+        ctx.fillText(`${t(this.lang, 'studentZone')} ${i + 1}`, i * colW + 18, 28);
+      }
+      ctx.restore();
+    }
+
+    // 2. World-space live strokes, shapes, and lasso box
     ctx.save();
     ctx.translate(this.viewport.panX, this.viewport.panY);
     ctx.scale(this.viewport.scale, this.viewport.scale);
@@ -577,11 +1159,60 @@ class OpenNodeApp {
       ctx.lineWidth = 1.5 / this.viewport.scale;
       ctx.setLineDash([6 / this.viewport.scale, 4 / this.viewport.scale]);
       ctx.fillRect(this.lassoRect.x, this.lassoRect.y, this.lassoRect.width, this.lassoRect.height);
-      ctx.strokeRect(this.lassoRect.x, this.lassoRect.y, this.lassoRect.width, this.lassoRect.height);
+      ctx.strokeRect(
+        this.lassoRect.x,
+        this.lassoRect.y,
+        this.lassoRect.width,
+        this.lassoRect.height,
+      );
     }
     ctx.restore();
 
-    // Screen-space glowing palm/eraser ring
+    // 3. Classroom Geometry Instruments, Spotlight & Curtain
+    if (this.overlayMode === 'board') {
+      drawClassroomInstruments(ctx, w, h, this.instruments);
+    }
+
+    // 4. Desktop Screen Crop Veil
+    if (this.overlayMode === 'crop') {
+      ctx.save();
+      ctx.fillStyle = 'rgba(10, 15, 24, 0.38)';
+      ctx.beginPath();
+      ctx.rect(0, 0, w, h);
+      if (this.cropScreenRect) {
+        ctx.rect(
+          this.cropScreenRect.x,
+          this.cropScreenRect.y,
+          this.cropScreenRect.width,
+          this.cropScreenRect.height,
+        );
+      }
+      ctx.fill('evenodd');
+
+      if (this.cropScreenRect) {
+        ctx.strokeStyle = '#10B981';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([8, 5]);
+        ctx.strokeRect(
+          this.cropScreenRect.x,
+          this.cropScreenRect.y,
+          this.cropScreenRect.width,
+          this.cropScreenRect.height,
+        );
+      }
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      ctx.beginPath();
+      ctx.roundRect(w * 0.5 - 240, 18, 480, 38, 19);
+      ctx.fill();
+      ctx.fillStyle = '#6EE7B7';
+      ctx.font = '700 13px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(t(this.lang, 'cropInstruction'), w * 0.5, 42);
+      ctx.restore();
+    }
+
+    // 5. Glowing Palm / Eraser Ring
     if (this.activeEraserIndicator) {
       const { x, y, r } = this.activeEraserIndicator;
       ctx.beginPath();
@@ -622,14 +1253,77 @@ class OpenNodeApp {
     this.renderPopover();
   }
 
+  private async setOverlayMode(mode: OverlayMode): Promise<void> {
+    this.closePopover();
+    if (isTauriRuntime()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('set_desktop_overlay_mode', { mode });
+    } else {
+      this.overlayMode = mode;
+      this.renderBoard();
+      this.renderLiveLayer();
+      this.renderUiShell();
+    }
+  }
+
   private renderUiShell(): void {
     const L = this.lang;
+
+    // In Desktop Overlay mode: Tauri uses the native 2nd Dock window; Browser Dev renders a compact floating pill!
+    if (this.overlayMode !== 'board') {
+      if (isTauriRuntime()) {
+        this.uiLayer.innerHTML = '';
+        return;
+      }
+      this.uiLayer.innerHTML = `
+        <div style="position:fixed;bottom:18px;left:24px;z-index:80;">
+          <div class="floating-pill-dock">
+            <button class="dock-btn ${this.overlayMode === 'cursor' ? 'active' : ''}" data-ov="cursor">${ICONS.cursor}<span class="dock-label">${t(L, 'cursorMode')}</span></button>
+            <button class="dock-btn ${this.overlayMode === 'pen' ? 'active' : ''}" data-ov="pen">${ICONS.pen}<span class="dock-label">${t(L, 'pen')}</span></button>
+            <button class="dock-btn ${this.overlayMode === 'eraser' ? 'active' : ''}" data-ov="eraser">${ICONS.eraser}<span class="dock-label">${t(L, 'eraser')}</span></button>
+            <button class="dock-btn ${this.overlayMode === 'crop' ? 'active' : ''}" data-ov="crop">${ICONS.crop}<span class="dock-label">${t(L, 'cropToBoard')}</span></button>
+            <div class="dock-divider"></div>
+            <button class="dock-btn classroom-highlight" data-ov="board">${ICONS.board}<span class="dock-label">${t(L, 'boardMode')}</span></button>
+          </div>
+        </div>
+      `;
+      this.uiLayer.querySelectorAll<HTMLButtonElement>('[data-ov]').forEach((b) => {
+        b.addEventListener('click', () => void this.setOverlayMode(b.dataset.ov as OverlayMode));
+      });
+      return;
+    }
+
     const pIdx = this.store.doc.activePageIndex + 1;
     const pTotal = this.store.doc.pages.length;
 
+    const splitBarsHtml =
+      this.splitCount > 1
+        ? Array.from({ length: this.splitCount }, (_, zi) => {
+            const cfg = this.studentZones[zi];
+            const leftPct = ((zi + 0.5) * 100) / this.splitCount;
+            return `
+              <div class="split-zone-bar" style="left:${leftPct}%;transform:translateX(-50%);">
+                ${['#FFFFFF', '#FACC15', '#38BDF8', '#4ADE80']
+                  .map(
+                    (col) => `
+                  <button class="color-swatch ${cfg.tool === 'pen' && cfg.color === col ? 'selected' : ''}"
+                    style="width:28px;height:28px;background:${col};"
+                    data-zcol="${zi}:${col}"></button>
+                `,
+                  )
+                  .join('')}
+                <button class="action-chip ${cfg.tool === 'eraser' ? 'selected' : ''}"
+                  style="min-height:30px;padding:2px 8px;font-size:12px;"
+                  data-zerase="${zi}">🧽</button>
+              </div>
+            `;
+          }).join('')
+        : '';
+
     this.uiLayer.innerHTML = `
+      ${splitBarsHtml}
       <div class="bottom-zone ${this.dockSwapped ? 'swapped' : ''}">
-        <!-- Left Cluster: Menu + Classroom + Desktop -->
+        <!-- Left Cluster -->
         <div class="dock-cluster">
           <button class="dock-btn ${this.popover === 'menu' ? 'active' : ''}" data-nav="menu">
             ${ICONS.menu}
@@ -645,7 +1339,7 @@ class OpenNodeApp {
           </button>
         </div>
 
-        <!-- Center Cluster: Core Note 5 Classroom Tools -->
+        <!-- Center Cluster -->
         <div class="dock-cluster">
           <button class="dock-btn ${this.tool === 'select' ? 'active' : ''}" data-tool="select">
             ${ICONS.select}
@@ -673,6 +1367,10 @@ class OpenNodeApp {
             ${ICONS.text}
             <span class="dock-label">${t(L, 'text')}</span>
           </button>
+          <button class="dock-btn ${this.popover === 'tools' || this.splitCount > 1 ? 'active' : ''}" data-nav="tools">
+            ${ICONS.tools}
+            <span class="dock-label">${t(L, 'magicBox')}</span>
+          </button>
           <div class="dock-divider"></div>
           <button class="dock-btn" data-nav="undo" ${!this.store.canUndo ? 'disabled' : ''}>
             ${ICONS.undo}
@@ -687,7 +1385,7 @@ class OpenNodeApp {
           </button>
         </div>
 
-        <!-- Right Cluster: Multi-Page Navigation -->
+        <!-- Right Cluster -->
         <div class="dock-cluster">
           <button class="dock-btn" data-nav="prev-page" ${pIdx <= 1 ? 'disabled' : ''}>
             ${ICONS.prev}
@@ -704,6 +1402,23 @@ class OpenNodeApp {
         </div>
       </div>
     `;
+
+    // Split-board per-student mini toolbars
+    this.uiLayer.querySelectorAll<HTMLButtonElement>('[data-zcol]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const [ziStr, col] = b.dataset.zcol!.split(':');
+        const zi = Number(ziStr);
+        this.studentZones[zi] = { color: col, tool: 'pen' };
+        this.renderUiShell();
+      });
+    });
+    this.uiLayer.querySelectorAll<HTMLButtonElement>('[data-zerase]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const zi = Number(b.dataset.zerase);
+        this.studentZones[zi] = { ...this.studentZones[zi], tool: 'eraser' };
+        this.renderUiShell();
+      });
+    });
 
     this.uiLayer.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -734,6 +1449,9 @@ class OpenNodeApp {
     this.uiLayer.querySelector('[data-nav="menu"]')?.addEventListener('click', () => {
       this.togglePopover('menu');
     });
+    this.uiLayer.querySelector('[data-nav="tools"]')?.addEventListener('click', () => {
+      this.togglePopover('tools');
+    });
     this.uiLayer.querySelector('[data-nav="classroom"]')?.addEventListener('click', () => {
       this.closePopover();
       openClassroomModal(
@@ -745,7 +1463,7 @@ class OpenNodeApp {
       );
     });
     this.uiLayer.querySelector('[data-nav="desktop"]')?.addEventListener('click', () => {
-      void this.enterDesktopOverlayMode();
+      void this.setOverlayMode('cursor');
     });
     this.uiLayer.querySelector('[data-nav="undo"]')?.addEventListener('click', () => {
       this.store.undo();
@@ -829,11 +1547,13 @@ class OpenNodeApp {
       panel.innerHTML = `
         <p class="popover-section-title">${t(L, 'eraser')}</p>
         <div class="size-row">
-          ${[20, 34, 56].map(
-            (r) => `
+          ${[20, 34, 56]
+            .map(
+              (r) => `
             <button class="size-pill ${this.eraserRadius === r ? 'selected' : ''}" data-er="${r}">${r}px</button>
           `,
-          ).join('')}
+            )
+            .join('')}
         </div>
         <div class="slide-clear-wrap">
           <input type="range" min="0" max="100" value="0" class="slide-clear-input" />
@@ -879,6 +1599,72 @@ class OpenNodeApp {
         b.addEventListener('click', () => {
           this.shapeKind = b.dataset.shape as ShapeKind;
           this.closePopover();
+        });
+      });
+    } else if (this.popover === 'tools') {
+      panel.innerHTML = `
+        <p class="popover-section-title">${t(L, 'splitBoard')}</p>
+        <div class="chip-grid" style="margin-bottom:14px;">
+          <button class="action-chip ${this.splitCount === 1 ? 'selected' : ''}" data-split="1">▭ ${t(L, 'splitOff')}</button>
+          <button class="action-chip ${this.splitCount === 2 ? 'selected' : ''}" data-split="2">◫ ${t(L, 'split2')}</button>
+          <button class="action-chip ${this.splitCount === 3 ? 'selected' : ''}" data-split="3">⫿ ${t(L, 'split3')}</button>
+        </div>
+
+        <p class="popover-section-title">${t(L, 'magicBox')}</p>
+        <div class="chip-grid">
+          <button class="action-chip ${this.instruments.ruler ? 'selected' : ''}" data-inst="ruler">📏 ${t(L, 'ruler')}</button>
+          <button class="action-chip ${this.instruments.protractor ? 'selected' : ''}" data-inst="protractor">📐 ${t(L, 'protractor')}</button>
+          <button class="action-chip ${this.instruments.compass ? 'selected' : ''}" data-inst="compass">🧭 ${t(L, 'compass')}</button>
+          <button class="action-chip" data-inst="timer">⏱ ${t(L, 'timer')}</button>
+          <button class="action-chip" data-inst="random">🎲 ${t(L, 'randomPicker')}</button>
+          <button class="action-chip ${this.instruments.spotlight ? 'selected' : ''}" data-inst="spotlight">🔦 ${t(L, 'spotlight')}</button>
+          <button class="action-chip ${this.instruments.curtainY !== null ? 'selected' : ''}" data-inst="curtain">🎭 ${t(L, 'curtain')}</button>
+        </div>
+      `;
+
+      panel.querySelectorAll<HTMLButtonElement>('[data-split]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.splitCount = Number(b.dataset.split) as SplitCount;
+          this.viewport = { panX: 0, panY: 0, scale: 1 };
+          this.closePopover();
+          this.renderBoard();
+          this.renderLiveLayer();
+          this.renderUiShell();
+        });
+      });
+
+      panel.querySelectorAll<HTMLButtonElement>('[data-inst]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const kind = b.dataset.inst!;
+          const cx = window.innerWidth * 0.5;
+          const cy = window.innerHeight * 0.48;
+          if (kind === 'ruler') {
+            this.instruments.ruler = this.instruments.ruler
+              ? null
+              : { x: cx, y: cy, length: 520, thickness: 64, angleRad: 0 };
+            this.tool = 'pen';
+          } else if (kind === 'protractor') {
+            this.instruments.protractor = this.instruments.protractor
+              ? null
+              : { x: cx, y: cy + 60, radius: 210, angleRad: 0, rayAngleDeg: 45 };
+          } else if (kind === 'compass') {
+            this.instruments.compass = this.instruments.compass
+              ? null
+              : { cx, cy, radius: 150, angleRad: 0 };
+          } else if (kind === 'timer') {
+            mountClassroomTimerWidget(this.rootEl, this.lang);
+          } else if (kind === 'random') {
+            mountRandomStudentWidget(this.rootEl, this.lang);
+          } else if (kind === 'spotlight') {
+            this.instruments.spotlight = this.instruments.spotlight
+              ? null
+              : { x: cx, y: cy, r: 170 };
+          } else if (kind === 'curtain') {
+            this.instruments.curtainY = this.instruments.curtainY !== null ? null : 180;
+          }
+          this.closePopover();
+          this.renderLiveLayer();
+          this.renderUiShell();
         });
       });
     } else if (this.popover === 'menu') {
@@ -946,6 +1732,7 @@ class OpenNodeApp {
           this.lang = b.dataset.lang as LanguageCode;
           localStorage.setItem('opennode_lang', this.lang);
           this.renderUiShell();
+          this.renderLiveLayer();
         });
       });
 
@@ -1055,13 +1842,6 @@ class OpenNodeApp {
       this.store.loadDocument(loaded.doc);
     });
     input.click();
-  }
-
-  private async enterDesktopOverlayMode(): Promise<void> {
-    if (isTauriRuntime()) {
-      const { invoke } = await import('@tauri-apps/api/core');
-      await invoke('set_desktop_overlay_mode', { mode: 'cursor' });
-    }
   }
 }
 
