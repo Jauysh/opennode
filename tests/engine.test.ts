@@ -1,0 +1,201 @@
+import { describe, expect, it } from 'vitest';
+import {
+  classifyPointerGesture,
+  computeTwoFingerTransform,
+  screenToWorld,
+} from '../src/engine/gestures';
+import { eraseElementsAtPoint, hitTestElementsInRect, translateElements } from '../src/engine/geometry';
+import { BoardStore } from '../src/engine/store';
+import type { ImageElement, ShapeElement, StrokeElement } from '../src/engine/types';
+
+describe('IR Touch & Palm Erase classification', () => {
+  it('detects wide infrared touch patch as palm eraser with proportional radius', () => {
+    const res = classifyPointerGesture({
+      pointerId: 1,
+      pointerType: 'touch',
+      clientX: 400,
+      clientY: 300,
+      width: 58,
+      height: 52,
+      pressure: 0.5,
+    });
+    expect(res.kind).toBe('palm-erase');
+    expect(res.eraserRadius).toBeGreaterThanOrEqual(45);
+  });
+
+  it('treats thin touch or stylus as normal drawing input', () => {
+    const stylus = classifyPointerGesture({
+      pointerId: 2,
+      pointerType: 'pen',
+      clientX: 100,
+      clientY: 200,
+      width: 60, // even if pen driver reports strange width, pen type is never palm
+      height: 60,
+      pressure: 0.7,
+    });
+    expect(stylus.kind).toBe('primary');
+
+    const finger = classifyPointerGesture({
+      pointerId: 3,
+      pointerType: 'touch',
+      clientX: 100,
+      clientY: 200,
+      width: 14,
+      height: 14,
+      pressure: 0.5,
+    });
+    expect(finger.kind).toBe('primary');
+  });
+
+  it('computes 2-finger pan and pinch-zoom smoothly within bounds', () => {
+    const next = computeTwoFingerTransform(
+      { panX: 0, panY: 0, scale: 1 },
+      { x: 100, y: 100 },
+      { x: 200, y: 100 },
+      { x: 110, y: 120 },
+      { x: 310, y: 120 },
+    );
+    expect(next.scale).toBeCloseTo(2.0, 2);
+    expect(Number.isFinite(next.panX)).toBe(true);
+    expect(Number.isFinite(next.panY)).toBe(true);
+
+    const world = screenToWorld(310, 120, next);
+    expect(world.x).toBeCloseTo(200, 1);
+    expect(world.y).toBeCloseTo(100, 1);
+  });
+});
+
+describe('Eraser & Lasso Hit-Testing (preserving locked PDF backgrounds)', () => {
+  const stroke: StrokeElement = {
+    id: 's1',
+    type: 'stroke',
+    tool: 'pen',
+    color: '#ffffff',
+    size: 4,
+    opacity: 1,
+    points: [
+      { x: 50, y: 50, pressure: 0.5 },
+      { x: 150, y: 50, pressure: 0.5 },
+    ],
+  };
+
+  const pdfBg: ImageElement = {
+    id: 'pdf-page-1',
+    type: 'image',
+    x: 0,
+    y: 0,
+    width: 1200,
+    height: 800,
+    dataUrl: 'data:image/png;base64,AAA',
+    locked: true,
+  };
+
+  const rectShape: ShapeElement = {
+    id: 'sh1',
+    type: 'shape',
+    shape: 'rect',
+    x1: 300,
+    y1: 300,
+    x2: 450,
+    y2: 420,
+    color: '#ffd43b',
+    size: 3,
+  };
+
+  it('erases intersecting ink stroke without erasing locked PDF background image', () => {
+    const remaining = eraseElementsAtPoint([pdfBg, stroke, rectShape], 100, 52, 20);
+    expect(remaining.map((e) => e.id)).toEqual(['pdf-page-1', 'sh1']);
+  });
+
+  it('selects unlocked elements inside lasso rectangle and moves them cleanly', () => {
+    const hitIds = hitTestElementsInRect([pdfBg, stroke, rectShape], {
+      x: 40,
+      y: 40,
+      width: 130,
+      height: 30,
+    });
+    expect(hitIds).toEqual(['s1']);
+
+    const moved = translateElements([pdfBg, stroke], new Set(hitIds), 25, -10);
+    const movedStroke = moved[1] as StrokeElement;
+    expect(movedStroke.points[0]).toEqual({ x: 75, y: 40, pressure: 0.5 });
+    expect((moved[0] as ImageElement).x).toBe(0);
+  });
+});
+
+describe('BoardStore Undo/Redo, Multi-Page, and Clear (keeping locked PDF)', () => {
+  it('initializes with default Orizont dark-green chalkboard and supports undo/redo', () => {
+    const store = new BoardStore();
+    expect(store.activePage.background).toBe('chalk-green');
+    expect(store.canUndo).toBe(false);
+
+    const stroke: StrokeElement = {
+      id: 'st-1',
+      type: 'stroke',
+      tool: 'pen',
+      color: '#ffffff',
+      size: 4,
+      opacity: 1,
+      points: [
+        { x: 10, y: 10, pressure: 0.5 },
+        { x: 40, y: 40, pressure: 0.5 },
+      ],
+    };
+
+    store.addElement(stroke);
+    expect(store.activePage.elements).toHaveLength(1);
+    expect(store.canUndo).toBe(true);
+
+    store.undo();
+    expect(store.activePage.elements).toHaveLength(0);
+    expect(store.canRedo).toBe(true);
+
+    store.redo();
+    expect(store.activePage.elements).toHaveLength(1);
+  });
+
+  it('clears annotations while preserving locked PDF slide background', () => {
+    const store = new BoardStore();
+    store.addElement({
+      id: 'bg-1',
+      type: 'image',
+      x: 0,
+      y: 0,
+      width: 1000,
+      height: 700,
+      dataUrl: 'data:image/png;base64,BBB',
+      locked: true,
+    });
+    store.addElement({
+      id: 'ink-1',
+      type: 'stroke',
+      tool: 'pen',
+      color: '#fff',
+      size: 4,
+      opacity: 1,
+      points: [{ x: 20, y: 20, pressure: 0.5 }],
+    });
+
+    store.clearActivePageInk();
+    expect(store.activePage.elements.map((e) => e.id)).toEqual(['bg-1']);
+
+    store.undo();
+    expect(store.activePage.elements).toHaveLength(2);
+  });
+
+  it('supports adding, navigating, and serializing multi-page lessons', () => {
+    const store = new BoardStore();
+    store.setBackground('chalk-dark', 'grid');
+    const p2Index = store.addPage();
+    expect(p2Index).toBe(1);
+    expect(store.doc.pages).toHaveLength(2);
+    // New page inherits teacher's chosen board theme & grid pattern!
+    expect(store.activePage.background).toBe('chalk-dark');
+    expect(store.activePage.pattern).toBe('grid');
+
+    const json = store.serialize();
+    const restored = BoardStore.deserialize(json);
+    expect(restored.doc.pages).toHaveLength(2);
+    expect(restored.activePage.pattern).toBe('grid');
+  });
+});

@@ -1,0 +1,305 @@
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { createId } from '../engine/store';
+import { THEME_COLORS, isDarkTheme } from '../engine/renderer';
+import type {
+  BackgroundTheme,
+  BoardDocument,
+  BoardPage,
+  ImageElement,
+} from '../engine/types';
+
+export interface PdfExportOptions {
+  printFriendlyWhite?: boolean;
+  pageWidth?: number;
+  pageHeight?: number;
+}
+
+function hexToRgb01(hex: string): { r: number; g: number; b: number } {
+  const clean = hex.replace('#', '').trim();
+  if (clean.length === 3) {
+    const r = parseInt(clean[0] + clean[0], 16) / 255;
+    const g = parseInt(clean[1] + clean[1], 16) / 255;
+    const b = parseInt(clean[2] + clean[2], 16) / 255;
+    return { r, g, b };
+  }
+  const num = parseInt(clean.slice(0, 6), 16);
+  if (Number.isNaN(num)) return { r: 1, g: 1, b: 1 };
+  return {
+    r: ((num >> 16) & 255) / 255,
+    g: ((num >> 8) & 255) / 255,
+    b: (num & 255) / 255,
+  };
+}
+
+function resolveExportInkColor(hex: string, printFriendly: boolean, pageBg: BackgroundTheme) {
+  const upper = hex.toUpperCase();
+  if (printFriendly && isDarkTheme(pageBg)) {
+    if (upper === '#FFFFFF' || upper === '#FFF' || upper === '#F8FAFC') {
+      return rgb(0.08, 0.11, 0.16);
+    }
+    if (upper === '#FACC15' || upper === '#FDE047') {
+      return rgb(0.72, 0.45, 0.02);
+    }
+  }
+  const { r, g, b } = hexToRgb01(hex);
+  return rgb(r, g, b);
+}
+
+function dataUrlToBytes(dataUrl: string): { mime: string; bytes: Uint8Array } | null {
+  const comma = dataUrl.indexOf(',');
+  if (comma < 0) return null;
+  const header = dataUrl.slice(0, comma);
+  const b64 = dataUrl.slice(comma + 1);
+  const mimeMatch = header.match(/data:([^;]+)/);
+  const mime = mimeMatch ? mimeMatch[1] : 'image/png';
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return { mime, bytes };
+}
+
+export async function exportDocumentToPdfBytes(
+  doc: BoardDocument,
+  options: PdfExportOptions = {},
+): Promise<Uint8Array> {
+  const pdf = await PDFDocument.create();
+  pdf.setTitle(doc.title || 'OpenNode Lesson');
+  pdf.setCreator('OpenNode Smartboard');
+  const font = await pdf.embedFont(StandardFonts.HelveticaBold);
+
+  const W = options.pageWidth ?? 1920;
+  const H = options.pageHeight ?? 1080;
+  const printFriendly = Boolean(options.printFriendlyWhite);
+
+  for (const boardPage of doc.pages) {
+    const page = pdf.addPage([W, H]);
+
+    // 1. Background fill
+    const bgTheme: BackgroundTheme =
+      printFriendly || boardPage.background === 'transparent'
+        ? 'white'
+        : boardPage.background;
+    const bgRgb = hexToRgb01(THEME_COLORS[bgTheme] || '#FFFFFF');
+    page.drawRectangle({
+      x: 0,
+      y: 0,
+      width: W,
+      height: H,
+      color: rgb(bgRgb.r, bgRgb.g, bgRgb.b),
+    });
+
+    // Subtle grid lines when present
+    if (boardPage.pattern === 'grid' || boardPage.pattern === 'ruled') {
+      const gridColor = isDarkTheme(bgTheme)
+        ? rgb(0.22, 0.36, 0.29)
+        : rgb(0.88, 0.9, 0.94);
+      const step = 48;
+      if (boardPage.pattern === 'grid') {
+        for (let x = step; x < W; x += step) {
+          page.drawLine({ start: { x, y: 0 }, end: { x, y: H }, thickness: 0.7, color: gridColor });
+        }
+      }
+      for (let y = step; y < H; y += step) {
+        page.drawLine({ start: { x: 0, y }, end: { x: W, y }, thickness: 0.7, color: gridColor });
+      }
+    }
+
+    // 2. Elements (Note: PDF Y-axis goes bottom-up, so yPdf = H - yCanvas)
+    await renderPageElementsToPdf(pdf, page, boardPage, H, printFriendly, font);
+  }
+
+  return pdf.save();
+}
+
+async function renderPageElementsToPdf(
+  pdf: PDFDocument,
+  page: ReturnType<PDFDocument['addPage']>,
+  boardPage: BoardPage,
+  H: number,
+  printFriendly: boolean,
+  font: Awaited<ReturnType<PDFDocument['embedFont']>>,
+): Promise<void> {
+  for (const el of boardPage.elements) {
+    if (el.type === 'image') {
+      const parsed = dataUrlToBytes(el.dataUrl);
+      if (!parsed) continue;
+      try {
+        const embedded = parsed.mime.includes('jpeg') || parsed.mime.includes('jpg')
+          ? await pdf.embedJpg(parsed.bytes)
+          : await pdf.embedPng(parsed.bytes);
+        page.drawImage(embedded, {
+          x: el.x,
+          y: H - el.y - el.height,
+          width: el.width,
+          height: el.height,
+        });
+      } catch {
+        // Skip malformed image without failing whole export
+      }
+      continue;
+    }
+
+    if (el.type === 'stroke') {
+      if (el.points.length === 0) continue;
+      const color = resolveExportInkColor(el.color, printFriendly, boardPage.background);
+      const opacity = el.tool === 'highlighter' ? 0.38 : el.opacity;
+      if (el.points.length === 1) {
+        const p = el.points[0];
+        page.drawCircle({
+          x: p.x,
+          y: H - p.y,
+          size: el.size * 0.5,
+          color,
+          opacity,
+        });
+      } else {
+        for (let i = 0; i < el.points.length - 1; i++) {
+          const a = el.points[i];
+          const b = el.points[i + 1];
+          page.drawLine({
+            start: { x: a.x, y: H - a.y },
+            end: { x: b.x, y: H - b.y },
+            thickness: el.size,
+            color,
+            opacity,
+          });
+        }
+      }
+      continue;
+    }
+
+    if (el.type === 'shape') {
+      const color = resolveExportInkColor(el.color, printFriendly, boardPage.background);
+      const { x1, y1, x2, y2 } = el;
+      if (el.shape === 'line' || el.shape === 'arrow') {
+        page.drawLine({
+          start: { x: x1, y: H - y1 },
+          end: { x: x2, y: H - y2 },
+          thickness: el.size,
+          color,
+        });
+        if (el.shape === 'arrow') {
+          const angle = Math.atan2(y2 - y1, x2 - x1);
+          const head = Math.max(14, el.size * 4);
+          const ax = x2 - head * Math.cos(angle - Math.PI / 6);
+          const ay = y2 - head * Math.sin(angle - Math.PI / 6);
+          const bx = x2 - head * Math.cos(angle + Math.PI / 6);
+          const by = y2 - head * Math.sin(angle + Math.PI / 6);
+          page.drawLine({ start: { x: x2, y: H - y2 }, end: { x: ax, y: H - ay }, thickness: el.size, color });
+          page.drawLine({ start: { x: x2, y: H - y2 }, end: { x: bx, y: H - by }, thickness: el.size, color });
+        }
+      } else if (el.shape === 'rect') {
+        const rx = Math.min(x1, x2);
+        const rw = Math.abs(x2 - x1);
+        const rh = Math.abs(y2 - y1);
+        const ryTop = Math.min(y1, y2);
+        page.drawRectangle({
+          x: rx,
+          y: H - ryTop - rh,
+          width: rw,
+          height: rh,
+          borderColor: color,
+          borderWidth: el.size,
+        });
+      } else if (el.shape === 'ellipse') {
+        page.drawEllipse({
+          x: (x1 + x2) * 0.5,
+          y: H - (y1 + y2) * 0.5,
+          xScale: Math.abs(x2 - x1) * 0.5,
+          yScale: Math.abs(y2 - y1) * 0.5,
+          borderColor: color,
+          borderWidth: el.size,
+        });
+      } else if (el.shape === 'triangle') {
+        const topX = (x1 + x2) * 0.5;
+        const topY = Math.min(y1, y2);
+        const botY = Math.max(y1, y2);
+        const leftX = Math.min(x1, x2);
+        const rightX = Math.max(x1, x2);
+        page.drawLine({ start: { x: topX, y: H - topY }, end: { x: rightX, y: H - botY }, thickness: el.size, color });
+        page.drawLine({ start: { x: rightX, y: H - botY }, end: { x: leftX, y: H - botY }, thickness: el.size, color });
+        page.drawLine({ start: { x: leftX, y: H - botY }, end: { x: topX, y: H - topY }, thickness: el.size, color });
+      }
+      continue;
+    }
+
+    if (el.type === 'text') {
+      const color = resolveExportInkColor(el.color, printFriendly, boardPage.background);
+      // Strip non-WinAnsi characters only for StandardFonts fallback safety
+      const safeLines = el.text.split('\n');
+      safeLines.forEach((line, idx) => {
+        try {
+          page.drawText(line, {
+            x: el.x,
+            y: H - (el.y + idx * el.fontSize * 1.25),
+            size: el.fontSize,
+            font,
+            color,
+          });
+        } catch {
+          const ascii = line.replace(/[^\x20-\x7E]/g, '?');
+          page.drawText(ascii, {
+            x: el.x,
+            y: H - (el.y + idx * el.fontSize * 1.25),
+            size: el.fontSize,
+            font,
+            color,
+          });
+        }
+      });
+    }
+  }
+}
+
+export async function importPdfPagesAsImages(
+  pdfBytes: ArrayBuffer,
+  canvasWidth = 1920,
+  canvasHeight = 1080,
+  maxPages = 40,
+): Promise<ImageElement[]> {
+  const pdfjs = await import('pdfjs-dist');
+  if (!pdfjs.GlobalWorkerOptions.workerSrc) {
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL(
+      'pdfjs-dist/build/pdf.worker.min.mjs',
+      import.meta.url,
+    ).toString();
+  }
+
+  const loadingTask = pdfjs.getDocument({ data: pdfBytes });
+  const pdfDoc = await loadingTask.promise;
+  const count = Math.min(pdfDoc.numPages, maxPages);
+  const elements: ImageElement[] = [];
+
+  for (let pageNum = 1; pageNum <= count; pageNum++) {
+    const page = await pdfDoc.getPage(pageNum);
+    const baseVp = page.getViewport({ scale: 1 });
+    const fitScale = Math.min(
+      (canvasWidth * 0.88) / baseVp.width,
+      (canvasHeight * 0.84) / baseVp.height,
+    );
+    const renderVp = page.getViewport({ scale: Math.max(1.2, fitScale * 1.5) });
+
+    const offscreen = document.createElement('canvas');
+    offscreen.width = Math.round(renderVp.width);
+    offscreen.height = Math.round(renderVp.height);
+    const ctx = offscreen.getContext('2d');
+    if (!ctx) continue;
+
+    await page.render({ canvasContext: ctx, viewport: renderVp }).promise;
+    const dispW = Math.round(baseVp.width * fitScale);
+    const dispH = Math.round(baseVp.height * fitScale);
+
+    elements.push({
+      id: createId('pdf-slide'),
+      type: 'image',
+      x: Math.round((canvasWidth - dispW) * 0.5),
+      y: Math.round((canvasHeight - dispH) * 0.46),
+      width: dispW,
+      height: dispH,
+      dataUrl: offscreen.toDataURL('image/jpeg', 0.88),
+      locked: true,
+    });
+  }
+
+  return elements;
+}
