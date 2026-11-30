@@ -2,6 +2,7 @@ import type { LanguageCode } from '../engine/types';
 
 export interface TranslationSet {
   menu: string;
+  guideBtn: string;
   desktopMode: string;
   boardMode: string;
   cursorMode: string;
@@ -81,6 +82,7 @@ export interface TranslationSet {
 export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
   ro: {
     menu: 'Meniu',
+    guideBtn: 'Ghid',
     desktopMode: 'Ecran',
     boardMode: 'Tablă',
     cursorMode: 'Cursor',
@@ -158,6 +160,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
   },
   ru: {
     menu: 'Меню',
+    guideBtn: 'Справка',
     desktopMode: 'Экран',
     boardMode: 'Доска',
     cursorMode: 'Курсор',
@@ -235,6 +238,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
   },
   en: {
     menu: 'Menu',
+    guideBtn: 'Guide',
     desktopMode: 'Desktop',
     boardMode: 'Board',
     cursorMode: 'Cursor',
@@ -312,6 +316,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
   },
   tr: {
     menu: 'Menü',
+    guideBtn: 'Rehber',
     desktopMode: 'Masaüstü',
     boardMode: 'Tahta',
     cursorMode: 'İmleç',

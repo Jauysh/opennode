@@ -1,12 +1,21 @@
 :root {
-  --dock-bg: rgba(18, 22, 29, 0.92);
-  --dock-border: rgba(255, 255, 255, 0.14);
-  --dock-text: #f1f5f9;
-  --dock-muted: #94a3b8;
-  --accent: #10b981;
-  --accent-glow: rgba(16, 185, 129, 0.28);
-  --gold: #f59e0b;
-  --danger: #ef4444;
+  /* Official IPÎ Liceul Teoretic "ORIZONT" Design System (from orizont.md) */
+  --orizont-navy: #002b5b;
+  --orizont-navy-deep: #001d3d;
+  --orizont-blue: #004b93;
+  --orizont-crimson: #d9141e;
+  --orizont-gold: #ffd600;
+  --orizont-ice: #c8d8ec;
+  --orizont-sky: #f4f8fc;
+
+  --dock-bg: rgba(0, 31, 66, 0.94);
+  --dock-border: rgba(200, 216, 236, 0.26);
+  --dock-text: #f4f8fc;
+  --dock-muted: #c8d8ec;
+  --accent: #ffd600;
+  --accent-glow: rgba(255, 214, 0, 0.18);
+  --blue-glow: rgba(0, 75, 147, 0.55);
+  --danger: #d9141e;
   --radius-lg: 18px;
   --radius-md: 12px;
 }
@@ -27,8 +36,9 @@ body,
   user-select: none;
   touch-action: none;
   background: transparent;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--dock-text);
+  -webkit-font-smoothing: antialiased;
 }
 
 .board-root {
@@ -51,7 +61,7 @@ body,
   pointer-events: none;
 }
 
-/* Bottom Golden-Zone Ergonomic Bar */
+/* Bottom Golden-Zone Ergonomic Bar — Orizont Royal Navy */
 .bottom-zone {
   position: fixed;
   left: 16px;
@@ -73,13 +83,23 @@ body,
   pointer-events: auto;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   padding: 7px 9px;
-  background: var(--dock-bg);
-  border: 1px solid var(--dock-border);
+  background: linear-gradient(180deg, rgba(0, 43, 91, 0.95) 0%, rgba(0, 27, 58, 0.97) 100%);
+  border: 1.5px solid var(--dock-border);
   border-radius: var(--radius-lg);
   backdrop-filter: blur(14px);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+  box-shadow: 0 12px 32px rgba(0, 20, 45, 0.52), inset 0 1px 0 rgba(255, 214, 0, 0.16);
+}
+
+.orizont-dock-seal {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #ffffff;
+  padding: 2px;
+  box-shadow: 0 0 0 1.5px rgba(255, 214, 0, 0.55);
+  flex-shrink: 0;
 }
 
 .dock-btn {
@@ -105,19 +125,25 @@ body,
 }
 
 .dock-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(200, 216, 236, 0.12);
 }
 
 .dock-btn.active {
   background: var(--accent-glow);
-  color: #34d399;
-  box-shadow: inset 0 0 0 1.5px rgba(52, 211, 153, 0.65);
+  color: var(--orizont-gold);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 214, 0, 0.68);
 }
 
 .dock-btn.classroom-highlight {
-  background: rgba(245, 158, 11, 0.18);
-  color: #fbbf24;
-  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.45);
+  background: rgba(0, 75, 147, 0.52);
+  color: var(--orizont-gold);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 214, 0, 0.45);
+}
+
+.dock-btn.help-highlight {
+  background: rgba(200, 216, 236, 0.1);
+  color: #ffffff;
+  box-shadow: inset 0 0 0 1px rgba(200, 216, 236, 0.3);
 }
 
 .dock-btn:disabled {
@@ -126,13 +152,13 @@ body,
 }
 
 .dock-btn svg {
-  width: 24px;
-  height: 24px;
+  width: 23px;
+  height: 23px;
 }
 
 .dock-label {
   font-size: 10.5px;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.01em;
   white-space: nowrap;
   color: inherit;
@@ -148,29 +174,29 @@ body,
 .dock-divider {
   width: 1px;
   height: 34px;
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(200, 216, 236, 0.22);
   margin: 0 2px;
 }
 
 .page-counter-btn {
   min-width: 64px;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 800;
 }
 
-/* Popover Panels above Bottom Dock */
+/* Popover Panels above Bottom Dock — Orizont Navy & Ice */
 .popover-panel {
   position: fixed;
   bottom: 88px;
   left: 50%;
   transform: translateX(-50%);
-  min-width: 290px;
-  max-width: 520px;
-  padding: 14px 16px;
-  background: rgba(17, 21, 28, 0.96);
-  border: 1px solid var(--dock-border);
+  min-width: 300px;
+  max-width: 540px;
+  padding: 15px 17px;
+  background: linear-gradient(180deg, #002b5b 0%, #001d3d 100%);
+  border: 1.5px solid var(--dock-border);
   border-radius: var(--radius-lg);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 20px 48px rgba(0, 15, 36, 0.65);
   backdrop-filter: blur(16px);
   z-index: 50;
 }
@@ -186,12 +212,43 @@ body,
   transform: none;
 }
 
+.popover-panel.notebook-popover {
+  max-width: 690px;
+  width: min(94vw, 690px);
+}
+
+.orizont-brand-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 11px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid rgba(255, 214, 0, 0.25);
+}
+
+.orizont-brand-title {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #ffffff;
+  margin: 0;
+}
+
+.orizont-brand-sub {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--orizont-gold);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
 .popover-section-title {
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--dock-muted);
+  color: var(--orizont-ice);
   margin: 0 0 8px 0;
 }
 
@@ -208,14 +265,14 @@ body,
   width: 38px;
   height: 38px;
   border-radius: 50%;
-  border: 2.5px solid rgba(255, 255, 255, 0.22);
+  border: 2.5px solid rgba(200, 216, 236, 0.35);
   cursor: pointer;
 }
 
 .color-swatch.selected {
   transform: scale(1.12);
-  border-color: #34d399;
-  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.35);
+  border-color: var(--orizont-gold);
+  box-shadow: 0 0 0 3px rgba(255, 214, 0, 0.35);
 }
 
 .size-pill,
@@ -223,22 +280,27 @@ body,
   min-height: 44px;
   padding: 8px 14px;
   border-radius: 11px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(200, 216, 236, 0.24);
+  background: rgba(255, 255, 255, 0.06);
   color: var(--dock-text);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 8px;
 }
 
+.size-pill:hover,
+.action-chip:hover {
+  background: rgba(200, 216, 236, 0.14);
+}
+
 .size-pill.selected,
 .action-chip.selected {
   background: var(--accent-glow);
-  border-color: #34d399;
-  color: #6ee7b7;
+  border-color: var(--orizont-gold);
+  color: var(--orizont-gold);
 }
 
 .lang-bar {
@@ -251,27 +313,27 @@ body,
   flex: 1;
   height: 40px;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(200, 216, 236, 0.25);
+  background: rgba(255, 255, 255, 0.06);
   color: var(--dock-text);
-  font-weight: 700;
+  font-weight: 800;
   font-size: 12.5px;
   cursor: pointer;
 }
 
 .lang-btn.selected {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #052e16;
+  background: var(--orizont-gold);
+  border-color: var(--orizont-gold);
+  color: var(--orizont-navy-deep);
 }
 
-/* Note 5 Slide-to-Clear Control */
+/* Note 5 Slide-to-Clear Control — Orizont Crimson */
 .slide-clear-wrap {
   margin-top: 12px;
   position: relative;
   height: 48px;
-  background: rgba(239, 68, 68, 0.14);
-  border: 1px solid rgba(239, 68, 68, 0.38);
+  background: rgba(217, 20, 30, 0.16);
+  border: 1px solid rgba(217, 20, 30, 0.5);
   border-radius: 999px;
   display: flex;
   align-items: center;
@@ -280,24 +342,70 @@ body,
 
 .slide-clear-input {
   width: 100%;
-  accent-color: var(--danger);
+  accent-color: var(--orizont-crimson);
   height: 36px;
   cursor: pointer;
 }
 
 .slide-clear-hint {
   font-size: 12px;
-  color: #fca5a5;
-  font-weight: 600;
+  color: #fecaca;
+  font-weight: 700;
   margin-top: 4px;
   text-align: center;
 }
 
-/* Modal Dialog (Google Classroom) */
+/* Visual Notebook Ruling Picker Cards */
+.notebook-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(122px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.notebook-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 8px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(200, 216, 236, 0.2);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--dock-text);
+  cursor: pointer;
+  text-align: center;
+}
+
+.notebook-card:hover {
+  background: rgba(200, 216, 236, 0.12);
+}
+
+.notebook-card.selected {
+  border-color: var(--orizont-gold);
+  background: var(--accent-glow);
+  color: var(--orizont-gold);
+}
+
+.notebook-card svg {
+  width: 56px;
+  height: 38px;
+  border-radius: 6px;
+  background: rgba(0, 22, 48, 0.72);
+}
+
+.notebook-card-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+/* Modal Dialogs (Google Classroom & Official Orizont Teacher Guide) — Light Academic Sky + Navy Header */
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.62);
+  background: rgba(0, 20, 45, 0.72);
+  backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -307,12 +415,142 @@ body,
 
 .modal-card {
   width: 100%;
-  max-width: 540px;
-  background: #131821;
-  border: 1px solid var(--dock-border);
-  border-radius: 20px;
+  max-width: 560px;
+  background: linear-gradient(180deg, #002b5b 0%, #001d3d 100%);
+  border: 1.5px solid rgba(200, 216, 236, 0.35);
+  border-radius: 22px;
   padding: 22px 24px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 24px 60px rgba(0, 12, 28, 0.75);
+}
+
+.guide-modal-card {
+  width: 100%;
+  max-width: 880px;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--orizont-sky);
+  color: #1e293b;
+  border: 2px solid var(--orizont-ice);
+  border-radius: 24px;
+  overflow: hidden;
+  box-shadow: 0 28px 70px rgba(0, 20, 48, 0.65);
+}
+
+.guide-hero-header {
+  background: linear-gradient(135deg, #002b5b 0%, #004b93 100%);
+  color: #ffffff;
+  padding: 18px 24px;
+  border-bottom: 3px solid var(--orizont-gold);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.guide-tabs-bar {
+  display: flex;
+  gap: 8px;
+  padding: 12px 24px;
+  background: #ffffff;
+  border-bottom: 1.5px solid var(--orizont-ice);
+  overflow-x: auto;
+}
+
+.guide-tab-btn {
+  min-height: 42px;
+  padding: 8px 15px;
+  border-radius: 11px;
+  border: 1.5px solid var(--orizont-ice);
+  background: var(--orizont-sky);
+  color: var(--orizont-navy);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.guide-tab-btn.active {
+  background: var(--orizont-navy);
+  border-color: var(--orizont-navy);
+  color: var(--orizont-gold);
+}
+
+.guide-body {
+  padding: 20px 24px;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 14px;
+}
+
+.guide-step-card {
+  background: #ffffff;
+  border: 1.5px solid var(--orizont-ice);
+  border-radius: 16px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  box-shadow: 0 4px 18px -2px rgba(0, 75, 147, 0.07);
+}
+
+.guide-step-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: rgba(0, 75, 147, 0.1);
+  color: var(--orizont-blue);
+  font-size: 11.5px;
+  font-weight: 800;
+  width: fit-content;
+}
+
+.guide-step-title {
+  font-size: 15.5px;
+  font-weight: 800;
+  color: var(--orizont-navy);
+  margin: 4px 0;
+}
+
+.guide-step-desc {
+  font-size: 13.5px;
+  line-height: 1.48;
+  color: #334155;
+  margin: 0;
+}
+
+.guide-try-btn {
+  min-height: 40px;
+  padding: 6px 14px;
+  border-radius: 10px;
+  border: none;
+  background: var(--orizont-blue);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  align-self: flex-start;
+}
+
+.guide-try-btn:hover {
+  background: var(--orizont-navy);
+}
+
+.guide-footer {
+  padding: 12px 24px;
+  background: #ffffff;
+  border-top: 1.5px solid var(--orizont-ice);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 12.5px;
+  color: #475569;
 }
 
 .modal-header {
@@ -335,8 +573,8 @@ body,
   width: 40px;
   height: 40px;
   border-radius: 10px;
-  border: none;
-  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.1);
   color: #fff;
   font-size: 18px;
   cursor: pointer;
@@ -347,8 +585,8 @@ body,
   min-height: 52px;
   border-radius: 12px;
   border: none;
-  background: var(--accent);
-  color: #042f1a;
+  background: var(--orizont-gold);
+  color: var(--orizont-navy-deep);
   font-size: 15px;
   font-weight: 800;
   cursor: pointer;
@@ -359,8 +597,8 @@ body,
   min-height: 46px;
   padding: 0 16px;
   border-radius: 11px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(200, 216, 236, 0.3);
+  background: rgba(255, 255, 255, 0.09);
   color: #fff;
   font-size: 14px;
   font-weight: 700;
@@ -371,9 +609,9 @@ body,
   margin-top: 14px;
   padding: 10px 12px;
   border-radius: 10px;
-  background: rgba(245, 158, 11, 0.12);
-  border: 1px solid rgba(245, 158, 11, 0.35);
-  color: #fde68a;
+  background: rgba(255, 214, 0, 0.12);
+  border: 1px solid rgba(255, 214, 0, 0.4);
+  color: #fef08a;
   font-size: 12px;
   line-height: 1.4;
 }
@@ -390,8 +628,8 @@ body,
 .course-card {
   padding: 10px 12px;
   border-radius: 11px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(200, 216, 236, 0.22);
+  background: rgba(255, 255, 255, 0.05);
   color: #fff;
   text-align: left;
   cursor: pointer;
@@ -400,7 +638,7 @@ body,
 }
 
 .course-card.selected {
-  border-color: #34d399;
+  border-color: var(--orizont-gold);
   background: var(--accent-glow);
 }
 
@@ -413,8 +651,8 @@ body,
   font-size: 26px;
   font-weight: 600;
   border-radius: 10px;
-  border: 2px solid #34d399;
-  background: rgba(15, 23, 42, 0.9);
+  border: 2px solid var(--orizont-gold);
+  background: rgba(0, 31, 66, 0.94);
   color: #fff;
   outline: none;
 }
@@ -425,14 +663,15 @@ body,
   top: 18px;
   left: 50%;
   transform: translateX(-50%);
-  padding: 10px 18px;
+  padding: 10px 20px;
   border-radius: 999px;
-  background: rgba(16, 185, 129, 0.95);
-  color: #042f1a;
+  background: var(--orizont-navy);
+  border: 1.5px solid var(--orizont-gold);
+  color: var(--orizont-gold);
   font-weight: 800;
   font-size: 14px;
   z-index: 100;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 10px 28px rgba(0, 20, 48, 0.55);
 }
 
 /* Floating Desktop Dock Window (dock.html) */
@@ -448,10 +687,10 @@ body,
   align-items: center;
   gap: 6px;
   padding: 6px 10px;
-  background: rgba(15, 19, 26, 0.95);
-  border: 1.5px solid rgba(255, 255, 255, 0.2);
+  background: linear-gradient(180deg, rgba(0, 43, 91, 0.96) 0%, rgba(0, 27, 58, 0.98) 100%);
+  border: 1.5px solid rgba(255, 214, 0, 0.42);
   border-radius: 20px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 10px 28px rgba(0, 15, 36, 0.65);
 }
 
 .drag-grip {
@@ -472,10 +711,10 @@ body,
   right: 24px;
   min-width: 230px;
   padding: 14px 16px;
-  background: rgba(17, 21, 28, 0.95);
-  border: 1px solid var(--dock-border);
+  background: linear-gradient(180deg, #002b5b 0%, #001d3d 100%);
+  border: 1.5px solid var(--dock-border);
   border-radius: 16px;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 14px 36px rgba(0, 15, 36, 0.6);
   z-index: 45;
 }
 
@@ -487,56 +726,6 @@ body,
   gap: 6px;
   padding: 5px 8px;
   border-radius: 14px;
-  background: rgba(15, 20, 28, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-}
-
-/* Visual Notebook Ruling Picker Cards (v0.4) */
-.popover-panel.notebook-popover {
-  max-width: 680px;
-  width: min(94vw, 680px);
-}
-
-.notebook-card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(122px, 1fr));
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.notebook-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  padding: 7px 8px;
-  border-radius: 12px;
-  border: 1.5px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--dock-text);
-  cursor: pointer;
-  text-align: center;
-}
-
-.notebook-card:hover {
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.notebook-card.selected {
-  border-color: #34d399;
-  background: var(--accent-glow);
-  color: #6ee7b7;
-}
-
-.notebook-card svg {
-  width: 56px;
-  height: 38px;
-  border-radius: 6px;
-  background: rgba(15, 23, 42, 0.65);
-}
-
-.notebook-card-label {
-  font-size: 11.5px;
-  font-weight: 700;
-  line-height: 1.2;
+  background: rgba(0, 31, 66, 0.92);
+  border: 1.5px solid rgba(200, 216, 236, 0.25);
 }

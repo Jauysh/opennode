@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="ro">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>IPÎ Liceul Teoretic „ORIZONT” — OpenNode Smartboard Guide</title>
+    <style>
+      :root {
+        --navy: #002b5b;
+        --blue: #004b93;
+        --crimson: #d9141e;
+        --gold: #ffd600;
+        --ice: #c8d8ec;
+        --sky: #f4f8fc;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--sky);
+        color: #1e293b;
+        font-family: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+        line-height: 1.5;
+      }
+      .top-bar {
+        background: #003870;
+        color: #e2ecf7;
+        font-size: 12px;
+        padding: 8px 24px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 1px solid var(--blue);
+      }
+      .hero {
+        background: linear-gradient(135deg, var(--navy) 0%, var(--blue) 100%);
+        color: #fff;
+        padding: 26px 24px;
+        border-bottom: 4px solid var(--gold);
+      }
+      .hero-inner,
+      .container {
+        max-width: 1020px;
+        margin: 0 auto;
+      }
+      .hero-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 16px;
+      }
+      .brand-row {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+      .seal {
+        width: 68px;
+        height: 68px;
+        border-radius: 50%;
+        background: #fff;
+        padding: 4px;
+        box-shadow: 0 0 0 2.5px var(--gold);
+      }
+      .gold-tag {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 5px;
+        background: rgba(255, 214, 0, 0.16);
+        border: 1px solid rgba(255, 214, 0, 0.45);
+        color: var(--gold);
+        font-size: 11px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+      h1 {
+        font-family: Georgia, 'Times New Roman', serif;
+        font-size: 25px;
+        margin: 4px 0 0;
+        letter-spacing: 0.02em;
+      }
+      .controls {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .lang-btn,
+      .print-btn {
+        height: 38px;
+        padding: 0 13px;
+        border-radius: 9px;
+        font-weight: 800;
+        font-size: 12.5px;
+        cursor: pointer;
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        background: rgba(255, 255, 255, 0.1);
+        color: #fff;
+      }
+      .lang-btn.active {
+        background: var(--gold);
+        border-color: var(--gold);
+        color: #001d3d;
+      }
+      .print-btn {
+        background: #fff;
+        color: var(--navy);
+        border-color: #fff;
+      }
+      .container {
+        padding: 26px 24px 40px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 16px;
+      }
+      @media (max-width: 720px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      .card {
+        background: #fff;
+        border: 1.5px solid var(--ice);
+        border-radius: 16px;
+        padding: 18px 20px;
+        box-shadow: 0 4px 20px -2px rgba(0, 75, 147, 0.06);
+      }
+      .card-num {
+        display: inline-block;
+        padding: 3px 10px;
+        border-radius: 99px;
+        background: rgba(0, 75, 147, 0.1);
+        color: var(--blue);
+        font-size: 11.5px;
+        font-weight: 800;
+        margin-bottom: 6px;
+      }
+      .card h3 {
+        margin: 2px 0 8px;
+        color: var(--navy);
+        font-size: 17px;
+      }
+      .card ul {
+        margin: 0;
+        padding-left: 18px;
+        color: #334155;
+        font-size: 13.8px;
+      }
+      .card li {
+        margin-bottom: 6px;
+      }
+      .footer {
+        margin-top: 22px;
+        padding: 14px 20px;
+        border-radius: 14px;
+        background: var(--navy);
+        color: #e2ecf7;
+        display: flex;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+        font-size: 12.5px;
+      }
+      .footer strong {
+        color: var(--gold);
+      }
+      @media print {
+        body {
+          background: #fff;
+        }
+        .top-bar,
+        .controls {
+          display: none !important;
+        }
+        .hero {
+          padding: 14px 16px;
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+        }
+        .container {
+          padding: 14px 0 0;
+        }
+        .grid {
+          grid-template-columns: repeat(2, 1fr);
+          gap: 10px;
+        }
+        .card {
+          padding: 12px 14px;
+          box-shadow: none;
+          break-inside: avoid;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="top-bar">
+      <span>🏛️ IPÎ Liceul Teoretic „ORIZONT” • Fondat 1993 • 7 Filiale</span>
+      <span>IT Support & Helpdesk: <strong>help.orizont.md</strong></span>
+    </div>
+
+    <header class="hero">
+      <div class="hero-inner">
+        <div class="brand-row">
+          <img src="./orizont-seal.png" alt="Orizont 1993 Seal" class="seal" />
+          <div>
+            <span class="gold-tag" id="sub-tag">Manualul Profesorului • Smartboard</span>
+            <h1 id="main-title">Ghid Rapid — OpenNode Smartboard</h1>
+          </div>
+        </div>
+        <div class="controls">
+          <button class="lang-btn active" onclick="setLang('ro')">RO</button>
+          <button class="lang-btn" onclick="setLang('ru')">RU</button>
+          <button class="lang-btn" onclick="setLang('en')">EN</button>
+          <button class="lang-btn" onclick="setLang('tr')">TR</button>
+          <button class="print-btn" onclick="window.print()">🖨️ Print A4</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <div class="grid" id="cards-grid"></div>
+      <div class="footer" id="footer-box"></div>
+    </main>
+
+    <script>
+      const DATA = {
+        ro: {
+          sub: 'IPÎ Liceul Teoretic „ORIZONT” • Ghidul Profesorului',
+          title: 'OpenNode Smartboard — Manual Rapid în 4 Pași',
+          footer:
+            '<span>🔒 <strong>Siguranță tablă comună:</strong> Contul Google Classroom se închide automat după 45 min.</span><span>Suport IT: <strong>help.orizont.md</strong></span>',
+          sections: [
+            {
+              badge: '1 • Scriere & Gesturi IR',
+              title: '🖐️ Scrieți cu degetul, ștergeți direct cu palma',
+              items: [
+                '<strong>Creion & Marker:</strong> Atingeți „Creion” a doua oară pentru a alege culoarea și grosimea.',
+                '<strong>Ștergere cu palma (Palm Erase):</strong> Puneți palma sau pumnul pe ecran — se activează automat radiera mare!',
+                '<strong>2 Degete & Butonul ⇄:</strong> Măriți/mutați cu 2 degete; apăsați „⇄” pentru a muta bara pe stânga sau dreapta.',
+              ],
+            },
+            {
+              badge: '2 • Peste PowerPoint & Browser',
+              title: '🖥️ Modul „Ecran” și Decuparea exercițiilor (✂️)',
+              items: [
+                '<strong>Ecran:</strong> Micșorează tabla într-o bară plutitoare peste PowerPoint, YouTube sau Chrome.',
+                '<strong>Cursor ↔ Creion:</strong> Cu „Cursor” dați clic normal în prezentare; cu „Creion” scrieți direct peste ecran.',
+                '<strong>✂️ Decupare:</strong> Încadrați o problemă de pe ecran și ea se copiază instantaneu pe o pagină nouă de tablă!',
+              ],
+            },
+            {
+              badge: '3 • Clasele Primare & Geometrie',
+              title: '📓 Caiete școlare, Șabloane și 2–3 Elevi',
+              items: [
+                '<strong>Caiet:</strong> Liniatură <em>Tip I (65° oblic)</em>, <em>Tip II</em>, <em>Pătrățele mari (cl. 1)</em>, <em>Portativ</em>, câmp roșu și linii clare.',
+                '<strong>Șabloane blocate:</strong> <em>Căsuța numerelor</em>, <em>Ceas didactic</em>, <em>Axa 0–20</em> nu se șterg când elevii șterg cu palma!',
+                '<strong>Instrumente:</strong> Împărțire tablă pentru <strong>2 sau 3 elevi</strong> simultan + Riglă magnetică, Raportor, Compas, Cronometru.',
+              ],
+            },
+            {
+              badge: '4 • Google Classroom & PDF',
+              title: '🎓 Trimiterea lecției în Google Classroom',
+              items: [
+                '<strong>1 Clic (fără cont):</strong> Apăsați „Classroom” → salvează lecția ca PDF (cu fundal alb pentru citire/imprimare) și deschide Classroom.',
+                '<strong>Publicare directă (@orizont.md):</strong> Alegeți cursul și publicați în 2 atingeri (sesiune RAM de 45 min).',
+                '<strong>Deschide PDF:</strong> Încărcați manuale PDF — pagina rămâne protejată la ștergerea adnotațiilor.',
+              ],
+            },
+          ],
+        },
+        ru: {
+          sub: 'IPÎ Теоретический лицей «ORIZONT» • Памятка учителя',
+          title: 'OpenNode Smartboard — Быстрая инструкция (4 шага)',
+          footer:
+            '<span>🔒 <strong>Защита общей доски:</strong> Сессия Google Classroom хранится только в RAM (45 мин).</span><span>IT-поддержка: <strong>help.orizont.md</strong></span>',
+          sections: [
+            {
+              badge: '1 • Письмо и ИК-жесты',
+              title: '🖐️ Пишите стилусом, стирайте прямо ладонью',
+              items: [
+                '<strong>Ручка и Маркер:</strong> Повторное нажатие на «Ручка» открывает выбор цвета и толщины линии.',
+                '<strong>Стирание ладонью:</strong> Приложите ладонь или кулак к доске — широкий ластик включится автоматически!',
+                '<strong>2 пальца и кнопка ⇄:</strong> Масштабируйте двумя пальцами; кнопка «⇄» переносит меню под удобную руку.',
+              ],
+            },
+            {
+              badge: '2 • Поверх PowerPoint и Браузера',
+              title: '🖥️ Режим «Экран» и вырезка задач (✂️ Ножницы)',
+              items: [
+                '<strong>Экран:</strong> Сворачивает доску в плавающую панель поверх PowerPoint, видео или браузера.',
+                '<strong>Курсор ↔ Ручка:</strong> «Курсор» листает слайды, «Ручка» пишет прямо поверх живого экрана.',
+                '<strong>✂️ Ножницы:</strong> Выделите задачу из учебника на экране — она сразу вставится на новый лист доски!',
+              ],
+            },
+            {
+              badge: '3 • Начальная школа и Геометрия',
+              title: '📓 Прописи, шаблоны и доска на 2–3 учеников',
+              items: [
+                '<strong>Тетрадь:</strong> <em>Косая линейка 65° (1 кл.)</em>, <em>узкая строка</em>, <em>крупная клетка</em>, <em>нотный стан</em>, красные поля и яркие линии.',
+                '<strong>Учебные шаблоны:</strong> <em>Состав числа</em>, <em>Учебные часы</em>, <em>Числовой луч</em> не стираются ладонью!',
+                '<strong>Инструменты:</strong> Разделение доски на <strong>2 или 3 учеников</strong> + магнитная линейка, транспортир, циркуль, таймер.',
+              ],
+            },
+            {
+              badge: '4 • Google Classroom и PDF',
+              title: '🎓 Отправка конспекта в Google Classroom',
+              items: [
+                '<strong>В 1 клик:</strong> Кнопка «Classroom» сохраняет конспект в PDF (с белым фоном для печати) и открывает Classroom.',
+                '<strong>Прямая публикация (@orizont.md):</strong> Выберите курс и опубликуйте в 2 касания (автовыход через 45 мин).',
+                '<strong>Открыть PDF:</strong> Загружайте PDF-учебники — при очистке листа страницы книги остаются на месте.',
+              ],
+            },
+          ],
+        },
+        en: {
+          sub: 'IPÎ “ORIZONT” Theoretical Lyceum • Teacher Cheat-Sheet',
+          title: 'OpenNode Smartboard — 4-Step Quick Guide',
+          footer:
+            '<span>🔒 <strong>Shared Board Guard:</strong> Google Classroom sessions stay in RAM only (45-min auto-logout).</span><span>IT Support: <strong>help.orizont.md</strong></span>',
+          sections: [
+            {
+              badge: '1 • Ink & IR Gestures',
+              title: '🖐️ Write smoothly, wipe naturally with your palm',
+              items: [
+                '<strong>Pen & Highlighter:</strong> Tap “Pen” again to switch chalk/ink colors and stroke thickness.',
+                '<strong>Palm Erase:</strong> Rest your palm or fist flat on the board to erase mistakes instantly.',
+                '<strong>2 Fingers & Swap (⇄):</strong> Pinch-zoom with two fingers; tap “⇄” to flip toolbars left or right.',
+              ],
+            },
+            {
+              badge: '2 • Over PowerPoint & Chrome',
+              title: '🖥️ “Desktop” Overlay & Screen Snip (✂️)',
+              items: [
+                '<strong>Desktop:</strong> Shrinks OpenNode into a floating bar above PowerPoint, YouTube, or browsers.',
+                '<strong>Cursor ↔ Pen:</strong> “Cursor” clicks apps underneath; “Pen” draws right on top of the live screen.',
+                '<strong>✂️ Snip:</strong> Drag across any exercise on screen to send it directly onto a fresh board slide!',
+              ],
+            },
+            {
+              badge: '3 • Primary School & Geometry',
+              title: '📓 School Notebooks, Worksheets & 2–3 Students',
+              items: [
+                '<strong>Notebook:</strong> <em>1st-Grade 65° Slant</em>, <em>Double-line</em>, <em>Large Math Grid</em>, <em>Music Staff</em>, red margins & bold lines.',
+                '<strong>Locked Worksheets:</strong> <em>Number House</em>, <em>Clock Dial</em> & <em>Number Lines</em> stay intact during palm-erase!',
+                '<strong>Tools:</strong> Split board into <strong>2 or 3 independent student zones</strong> + magnetic Ruler, Protractor, Compass, Timer.',
+              ],
+            },
+            {
+              badge: '4 • Google Classroom & PDF',
+              title: '🎓 Sharing Lesson Notes to Google Classroom',
+              items: [
+                '<strong>1-Tap Export:</strong> Tap “Classroom” to save print-friendly PDF notes and launch classroom.google.com.',
+                '<strong>Direct Publish (@orizont.md):</strong> Post straight to your active course in 2 taps (45-min RAM guard).',
+                '<strong>Import PDF:</strong> Load multi-page PDF workbooks—clearing ink never erases the PDF background.',
+              ],
+            },
+          ],
+        },
+        tr: {
+          sub: 'IPÎ “ORIZONT” Teorik Lisesi • Öğretmen Kılavuzu',
+          title: 'OpenNode Akıllı Tahta — 4 Adımda Hızlı Rehber',
+          footer:
+            '<span>🔒 <strong>Ortak Tahta Koruması:</strong> Google Classroom oturumu yalnızca RAM’de tutulur (45 dk).</span><span>BT Destek: <strong>help.orizont.md</strong></span>',
+          sections: [
+            {
+              badge: '1 • Yazma & IR Hareketleri',
+              title: '🖐️ Kalemle yazın, avuç içi ile anında silin',
+              items: [
+                '<strong>Kalem & Fosforlu:</strong> Renk ve kalınlık seçmek için “Kalem” düğmesine tekrar dokunun.',
+                '<strong>Avuç İçi Silgi:</strong> Elinizin içini veya yumruğunuzu tahtaya koyarak anında silin.',
+                '<strong>2 Parmak & Yön (⇄):</strong> İki parmakla yakınlaştırın; “⇄” ile menüyü sağa veya sola alın.',
+              ],
+            },
+            {
+              badge: '2 • PowerPoint & Tarayıcı Üzeri',
+              title: '🖥️ “Masaüstü” Modu ve Ekran Kırpma (✂️)',
+              items: [
+                '<strong>Masaüstü:</strong> Tahtayı PowerPoint veya tarayıcı üzerinde yüzen küçük bir çubuğa dönüştürür.',
+                '<strong>İmleç ↔ Kalem:</strong> “İmleç” ile slaytları geçin, “Kalem” ile canlı ekranın üzerine çizin.',
+                '<strong>✂️ Kırp:</strong> Ekrandaki bir soruyu seçip anında yeni bir tahta sayfasına aktarın!',
+              ],
+            },
+            {
+              badge: '3 • İlkokul & Geometri',
+              title: '📓 Okul Defterleri, Şablonlar ve 2–3 Öğrenci',
+              items: [
+                '<strong>Defter:</strong> <em>1. Sınıf 65° Eğik Yazı</em>, <em>Büyük Kareli</em>, <em>Müzik Portesi</em>, kırmızı kenar ve belirgin çizgiler.',
+                '<strong>Kilitli Şablonlar:</strong> <em>Sayı Evi</em>, <em>Öğretim Saati</em> ve <em>Sayı Doğrusu</em> avuçla silindiğinde kaybolmaz!',
+                '<strong>Araçlar:</strong> Tahtayı <strong>2 veya 3 öğrenciye bölme</strong> + mıknatıslı Cetvel, İletki, Pergel, Zamanlayıcı.',
+              ],
+            },
+            {
+              badge: '4 • Google Classroom & PDF',
+              title: '🎓 Ders Notunu Google Classroom’a Gönderme',
+              items: [
+                '<strong>1 Tıkla Kayıt:</strong> “Classroom” düğmesi notu beyaz arka planlı PDF yapar ve Classroom’u açar.',
+                '<strong>Doğrudan Yayın (@orizont.md):</strong> Dersi seçip 2 dokunuşla yayınlayın (45 dk RAM koruması).',
+                '<strong>PDF Aç:</strong> Çok sayfalı PDF kitapları yükleyin; sayfa temizlendiğinde kitap silinmez.',
+              ],
+            },
+          ],
+        },
+      };
+
+      function setLang(code) {
+        const d = DATA[code] || DATA.ro;
+        document.documentElement.lang = code;
+        document.getElementById('sub-tag').textContent = d.sub;
+        document.getElementById('main-title').textContent = d.title;
+        document.getElementById('footer-box').innerHTML = d.footer;
+        document.getElementById('cards-grid').innerHTML = d.sections
+          .map(
+            (s) => `
+          <section class="card">
+            <span class="card-num">${s.badge}</span>
+            <h3>${s.title}</h3>
+            <ul>${s.items.map((i) => `<li>${i}</li>`).join('')}</ul>
+          </section>`,
+          )
+          .join('');
+        document.querySelectorAll('.lang-btn').forEach((b) => {
+          b.classList.toggle('active', b.textContent.toLowerCase() === code);
+        });
+      }
+
+      const initLang = new URLSearchParams(location.search).get('lang') || 'ro';
+      setLang(DATA[initLang] ? initLang : 'ro');
+    </script>
+  </body>
+</html>

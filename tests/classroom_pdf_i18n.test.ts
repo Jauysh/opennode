@@ -3,6 +3,7 @@ import { EphemeralClassroomSession, createPkceVerifier } from '../src/classroom/
 import { exportDocumentToPdfBytes } from '../src/pdf/pdfService';
 import { BoardStore } from '../src/engine/store';
 import { TRANSLATIONS, t } from '../src/i18n/translations';
+import { GUIDE_CONTENT } from '../src/ui/guideModal';
 
 describe('Shared Smartboard Google Classroom Ephemeral Session Guard', () => {
   it('stores token only in RAM and auto-expires after 45-minute lesson window', () => {
@@ -86,6 +87,10 @@ describe('Orizont 4-Language Dictionary (RO / RU / EN / TR)', () => {
     for (const lang of ['ru', 'en', 'tr'] as const) {
       expect(Object.keys(TRANSLATIONS[lang]).sort()).toEqual(roKeys.sort());
       expect(t(lang, 'classroomSend').length).toBeGreaterThan(3);
+      expect(GUIDE_CONTENT[lang].cards.basics).toHaveLength(3);
+      expect(GUIDE_CONTENT[lang].cards.desktop).toHaveLength(3);
+      expect(GUIDE_CONTENT[lang].cards.primary).toHaveLength(3);
+      expect(GUIDE_CONTENT[lang].cards.classroom).toHaveLength(3);
     }
   });
 });

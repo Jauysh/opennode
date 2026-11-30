@@ -47,6 +47,7 @@ import {
   triggerBrowserDownload,
 } from './storage/autosave';
 import { openClassroomModal } from './ui/classroomModal';
+import { openTeacherGuideModal, type GuideQuickAction } from './ui/guideModal';
 import {
   buildCompassStroke,
   drawClassroomInstruments,
@@ -1338,6 +1339,7 @@ class OpenNodeApp {
       <div class="bottom-zone ${this.dockSwapped ? 'swapped' : ''}">
         <!-- Left Cluster -->
         <div class="dock-cluster">
+          <img src="/orizont-seal.png" alt="Orizont" class="orizont-dock-seal" data-nav="guide" style="cursor:pointer;" title="IPÎ Liceul Teoretic ORIZONT" />
           <button class="dock-btn ${this.popover === 'menu' ? 'active' : ''}" data-nav="menu">
             ${ICONS.menu}
             <span class="dock-label">${t(L, 'menu')}</span>
@@ -1349,6 +1351,10 @@ class OpenNodeApp {
           <button class="dock-btn" data-nav="desktop">
             ${ICONS.desktop}
             <span class="dock-label">${t(L, 'desktopMode')}</span>
+          </button>
+          <button class="dock-btn help-highlight" data-nav="guide">
+            ${ICONS.help}
+            <span class="dock-label">${t(L, 'guideBtn')}</span>
           </button>
         </div>
 
@@ -1484,6 +1490,22 @@ class OpenNodeApp {
     });
     this.uiLayer.querySelector('[data-nav="desktop"]')?.addEventListener('click', () => {
       void this.setOverlayMode('cursor');
+    });
+    this.uiLayer.querySelectorAll('[data-nav="guide"]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.closePopover();
+        openTeacherGuideModal(
+          this.rootEl,
+          this.lang,
+          (nextLang) => {
+            this.lang = nextLang;
+            localStorage.setItem('opennode_lang', nextLang);
+            this.renderUiShell();
+            this.renderLiveLayer();
+          },
+          (action) => void this.runGuideQuickAction(action),
+        );
+      });
     });
     this.uiLayer.querySelector('[data-nav="undo"]')?.addEventListener('click', () => {
       this.store.undo();
@@ -1840,6 +1862,14 @@ class OpenNodeApp {
       });
     } else if (this.popover === 'menu') {
       panel.innerHTML = `
+        <div class="orizont-brand-banner">
+          <img src="/orizont-seal.png" alt="Orizont 1993" class="orizont-dock-seal" />
+          <div>
+            <p class="orizont-brand-title">IPÎ Liceul Teoretic „ORIZONT”</p>
+            <div class="orizont-brand-sub">OpenNode Smartboard • Fondat 1993</div>
+          </div>
+        </div>
+
         <div class="lang-bar">
           ${(['ro', 'ru', 'en', 'tr'] as LanguageCode[])
             .map(
@@ -1922,6 +1952,54 @@ class OpenNodeApp {
 
     this.rootEl.appendChild(panel);
     this.popoverEl = panel;
+  }
+
+  private async runGuideQuickAction(action: GuideQuickAction): Promise<void> {
+    if (action === 'try-primary-slant') {
+      this.penColor = '#1D4ED8';
+      this.store.setBackground('notebook-white', 'primary-slanted');
+      this.store.setNotebookOptions(true, true);
+    } else if (action === 'try-large-grid') {
+      this.penColor = '#1D4ED8';
+      this.store.setBackground('notebook-white', 'grid-large');
+      this.store.setNotebookOptions(true, true);
+    } else if (action === 'try-clock') {
+      const el = await createPrimaryTemplateElement(
+        'analog-clock',
+        isDarkTheme(this.store.activePage.background),
+        window.innerWidth,
+        window.innerHeight,
+      );
+      const withoutOldTpl = this.store.activePage.elements.filter((i) => !i.id.startsWith('tpl-'));
+      this.store.beginTransaction();
+      this.store.updateElementsLive([...withoutOldTpl, el]);
+      this.store.commitTransaction();
+    } else if (action === 'try-split-2') {
+      this.splitCount = 2;
+      this.viewport = { panX: 0, panY: 0, scale: 1 };
+      this.renderBoard();
+      this.renderLiveLayer();
+      this.renderUiShell();
+    } else if (action === 'try-ruler') {
+      this.instruments.ruler = {
+        x: window.innerWidth * 0.5,
+        y: window.innerHeight * 0.5,
+        length: 520,
+        thickness: 64,
+        angleRad: 0,
+      };
+      this.tool = 'pen';
+      this.renderLiveLayer();
+      this.renderUiShell();
+    } else if (action === 'open-classroom') {
+      openClassroomModal(
+        this.rootEl,
+        this.store.doc,
+        this.lang,
+        this.classroomSession,
+        (m) => this.showToast(m),
+      );
+    }
   }
 
   private pickAndImportPdf(): void {
