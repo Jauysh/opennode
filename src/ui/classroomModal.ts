@@ -93,7 +93,7 @@ export function openClassroomModal(
   async function handleGoogleSignIn(): Promise<void> {
     if (!clientId) {
       const entered = window.prompt(
-        'Google Workspace OAuth Desktop Client ID (@orizont.md):',
+        'Google Workspace OAuth Desktop Client ID:',
         '',
       );
       if (!entered?.trim()) return;

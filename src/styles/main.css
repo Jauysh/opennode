@@ -1,12 +1,12 @@
 :root {
-  /* Official IPÎ Liceul Teoretic "ORIZONT" Design System (from orizont.md) */
-  --orizont-navy: #002b5b;
-  --orizont-navy-deep: #001d3d;
-  --orizont-blue: #004b93;
-  --orizont-crimson: #d9141e;
-  --orizont-gold: #ffd600;
-  --orizont-ice: #c8d8ec;
-  --orizont-sky: #f4f8fc;
+  /* OpenNode Royal Navy & Gold Design System */
+  --on-navy: #002b5b;
+  --on-navy-deep: #001d3d;
+  --on-blue: #004b93;
+  --on-crimson: #d9141e;
+  --on-gold: #ffd600;
+  --on-ice: #c8d8ec;
+  --on-sky: #f4f8fc;
 
   --dock-bg: rgba(0, 31, 66, 0.94);
   --dock-border: rgba(200, 216, 236, 0.26);
@@ -61,7 +61,7 @@ body,
   pointer-events: none;
 }
 
-/* Bottom Golden-Zone Ergonomic Bar — Orizont Royal Navy */
+/* Bottom Golden-Zone Ergonomic Bar — OpenNode Royal Navy */
 .bottom-zone {
   position: fixed;
   left: 16px;
@@ -92,7 +92,7 @@ body,
   box-shadow: 0 12px 32px rgba(0, 20, 45, 0.52), inset 0 1px 0 rgba(255, 214, 0, 0.16);
 }
 
-.orizont-dock-seal {
+.on-dock-seal {
   width: 36px;
   height: 36px;
   border-radius: 50%;
@@ -130,13 +130,13 @@ body,
 
 .dock-btn.active {
   background: var(--accent-glow);
-  color: var(--orizont-gold);
+  color: var(--on-gold);
   box-shadow: inset 0 0 0 1.5px rgba(255, 214, 0, 0.68);
 }
 
 .dock-btn.classroom-highlight {
   background: rgba(0, 75, 147, 0.52);
-  color: var(--orizont-gold);
+  color: var(--on-gold);
   box-shadow: inset 0 0 0 1.5px rgba(255, 214, 0, 0.45);
 }
 
@@ -184,7 +184,7 @@ body,
   font-weight: 800;
 }
 
-/* Popover Panels above Bottom Dock — Orizont Navy & Ice */
+/* Popover Panels above Bottom Dock — OpenNode Navy & Ice */
 .popover-panel {
   position: fixed;
   bottom: 88px;
@@ -217,7 +217,7 @@ body,
   width: min(94vw, 690px);
 }
 
-.orizont-brand-banner {
+.on-brand-banner {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -226,7 +226,7 @@ body,
   border-bottom: 1px solid rgba(255, 214, 0, 0.25);
 }
 
-.orizont-brand-title {
+.on-brand-title {
   font-family: Georgia, 'Times New Roman', serif;
   font-size: 13.5px;
   font-weight: 700;
@@ -235,10 +235,10 @@ body,
   margin: 0;
 }
 
-.orizont-brand-sub {
+.on-brand-sub {
   font-size: 10.5px;
   font-weight: 700;
-  color: var(--orizont-gold);
+  color: var(--on-gold);
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
@@ -248,7 +248,7 @@ body,
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--orizont-ice);
+  color: var(--on-ice);
   margin: 0 0 8px 0;
 }
 
@@ -271,7 +271,7 @@ body,
 
 .color-swatch.selected {
   transform: scale(1.12);
-  border-color: var(--orizont-gold);
+  border-color: var(--on-gold);
   box-shadow: 0 0 0 3px rgba(255, 214, 0, 0.35);
 }
 
@@ -299,8 +299,8 @@ body,
 .size-pill.selected,
 .action-chip.selected {
   background: var(--accent-glow);
-  border-color: var(--orizont-gold);
-  color: var(--orizont-gold);
+  border-color: var(--on-gold);
+  color: var(--on-gold);
 }
 
 .lang-bar {
@@ -322,12 +322,12 @@ body,
 }
 
 .lang-btn.selected {
-  background: var(--orizont-gold);
-  border-color: var(--orizont-gold);
-  color: var(--orizont-navy-deep);
+  background: var(--on-gold);
+  border-color: var(--on-gold);
+  color: var(--on-navy-deep);
 }
 
-/* Note 5 Slide-to-Clear Control — Orizont Crimson */
+/* Note 5 Slide-to-Clear Control — OpenNode Crimson */
 .slide-clear-wrap {
   margin-top: 12px;
   position: relative;
@@ -342,7 +342,7 @@ body,
 
 .slide-clear-input {
   width: 100%;
-  accent-color: var(--orizont-crimson);
+  accent-color: var(--on-crimson);
   height: 36px;
   cursor: pointer;
 }
@@ -382,9 +382,9 @@ body,
 }
 
 .notebook-card.selected {
-  border-color: var(--orizont-gold);
+  border-color: var(--on-gold);
   background: var(--accent-glow);
-  color: var(--orizont-gold);
+  color: var(--on-gold);
 }
 
 .notebook-card svg {
@@ -400,7 +400,7 @@ body,
   line-height: 1.2;
 }
 
-/* Modal Dialogs (Google Classroom & Official Orizont Teacher Guide) — Light Academic Sky + Navy Header */
+/* Modal Dialogs (Google Classroom & OpenNode Teacher Guide) — Light Academic Sky + Navy Header */
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -429,9 +429,9 @@ body,
   max-height: 88vh;
   display: flex;
   flex-direction: column;
-  background: var(--orizont-sky);
+  background: var(--on-sky);
   color: #1e293b;
-  border: 2px solid var(--orizont-ice);
+  border: 2px solid var(--on-ice);
   border-radius: 24px;
   overflow: hidden;
   box-shadow: 0 28px 70px rgba(0, 20, 48, 0.65);
@@ -441,7 +441,7 @@ body,
   background: linear-gradient(135deg, #002b5b 0%, #004b93 100%);
   color: #ffffff;
   padding: 18px 24px;
-  border-bottom: 3px solid var(--orizont-gold);
+  border-bottom: 3px solid var(--on-gold);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -453,7 +453,7 @@ body,
   gap: 8px;
   padding: 12px 24px;
   background: #ffffff;
-  border-bottom: 1.5px solid var(--orizont-ice);
+  border-bottom: 1.5px solid var(--on-ice);
   overflow-x: auto;
 }
 
@@ -461,9 +461,9 @@ body,
   min-height: 42px;
   padding: 8px 15px;
   border-radius: 11px;
-  border: 1.5px solid var(--orizont-ice);
-  background: var(--orizont-sky);
-  color: var(--orizont-navy);
+  border: 1.5px solid var(--on-ice);
+  background: var(--on-sky);
+  color: var(--on-navy);
   font-size: 13px;
   font-weight: 800;
   cursor: pointer;
@@ -471,9 +471,9 @@ body,
 }
 
 .guide-tab-btn.active {
-  background: var(--orizont-navy);
-  border-color: var(--orizont-navy);
-  color: var(--orizont-gold);
+  background: var(--on-navy);
+  border-color: var(--on-navy);
+  color: var(--on-gold);
 }
 
 .guide-body {
@@ -486,7 +486,7 @@ body,
 
 .guide-step-card {
   background: #ffffff;
-  border: 1.5px solid var(--orizont-ice);
+  border: 1.5px solid var(--on-ice);
   border-radius: 16px;
   padding: 16px;
   display: flex;
@@ -503,7 +503,7 @@ body,
   padding: 4px 10px;
   border-radius: 99px;
   background: rgba(0, 75, 147, 0.1);
-  color: var(--orizont-blue);
+  color: var(--on-blue);
   font-size: 11.5px;
   font-weight: 800;
   width: fit-content;
@@ -512,7 +512,7 @@ body,
 .guide-step-title {
   font-size: 15.5px;
   font-weight: 800;
-  color: var(--orizont-navy);
+  color: var(--on-navy);
   margin: 4px 0;
 }
 
@@ -528,7 +528,7 @@ body,
   padding: 6px 14px;
   border-radius: 10px;
   border: none;
-  background: var(--orizont-blue);
+  background: var(--on-blue);
   color: #ffffff;
   font-size: 12.5px;
   font-weight: 800;
@@ -537,13 +537,13 @@ body,
 }
 
 .guide-try-btn:hover {
-  background: var(--orizont-navy);
+  background: var(--on-navy);
 }
 
 .guide-footer {
   padding: 12px 24px;
   background: #ffffff;
-  border-top: 1.5px solid var(--orizont-ice);
+  border-top: 1.5px solid var(--on-ice);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -585,8 +585,8 @@ body,
   min-height: 52px;
   border-radius: 12px;
   border: none;
-  background: var(--orizont-gold);
-  color: var(--orizont-navy-deep);
+  background: var(--on-gold);
+  color: var(--on-navy-deep);
   font-size: 15px;
   font-weight: 800;
   cursor: pointer;
@@ -638,7 +638,7 @@ body,
 }
 
 .course-card.selected {
-  border-color: var(--orizont-gold);
+  border-color: var(--on-gold);
   background: var(--accent-glow);
 }
 
@@ -651,7 +651,7 @@ body,
   font-size: 26px;
   font-weight: 600;
   border-radius: 10px;
-  border: 2px solid var(--orizont-gold);
+  border: 2px solid var(--on-gold);
   background: rgba(0, 31, 66, 0.94);
   color: #fff;
   outline: none;
@@ -665,9 +665,9 @@ body,
   transform: translateX(-50%);
   padding: 10px 20px;
   border-radius: 999px;
-  background: var(--orizont-navy);
-  border: 1.5px solid var(--orizont-gold);
-  color: var(--orizont-gold);
+  background: var(--on-navy);
+  border: 1.5px solid var(--on-gold);
+  color: var(--on-gold);
   font-weight: 800;
   font-size: 14px;
   z-index: 100;

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "OpenNode",
-  "version": "0.5.0",
-  "identifier": "md.orizont.opennode",
+  "version": "0.6.0",
+  "identifier": "app.opennode.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -58,7 +58,7 @@
         "type": "downloadBootstrapper"
       },
       "nsis": {
-        "installMode": "both"
+        "installMode": "perMachine"
       }
     }
   }

@@ -124,7 +124,7 @@ describe('Eraser & Lasso Hit-Testing (preserving locked PDF backgrounds)', () =>
 });
 
 describe('BoardStore Undo/Redo, Multi-Page, and Clear (keeping locked PDF)', () => {
-  it('initializes with default Orizont dark-green chalkboard and supports undo/redo', () => {
+  it('initializes with default OpenNode dark-green chalkboard and supports undo/redo', () => {
     const store = new BoardStore();
     expect(store.activePage.background).toBe('chalk-green');
     expect(store.canUndo).toBe(false);

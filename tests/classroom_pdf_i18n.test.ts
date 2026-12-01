@@ -11,7 +11,7 @@ describe('Shared Smartboard Google Classroom Ephemeral Session Guard', () => {
     const session = new EphemeralClassroomSession(45 * 60 * 1000);
     expect(session.isAuthenticated).toBe(false);
 
-    session.setToken('ya29.secret-teacher-token', 'profesor@orizont.md');
+    session.setToken('ya29.secret-teacher-token', 'teacher@school.edu');
     expect(session.isAuthenticated).toBe(true);
     expect(session.accessToken).toBe('ya29.secret-teacher-token');
     expect(session.remainingMinutes).toBe(45);
@@ -80,7 +80,7 @@ describe('Vector Multi-Page PDF Export (Chalkboard & Print-Friendly modes)', () 
   });
 });
 
-describe('Orizont 4-Language Dictionary (RO / RU / EN / TR)', () => {
+describe('OpenNode 4-Language Dictionary (RO / RU / EN / TR)', () => {
   it('provides complete translations across Romanian, Russian, English, and Turkish', () => {
     const roKeys = Object.keys(TRANSLATIONS.ro);
     expect(roKeys.length).toBeGreaterThan(25);

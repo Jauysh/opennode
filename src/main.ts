@@ -1339,7 +1339,7 @@ class OpenNodeApp {
       <div class="bottom-zone ${this.dockSwapped ? 'swapped' : ''}">
         <!-- Left Cluster -->
         <div class="dock-cluster">
-          <img src="/orizont-seal.png" alt="Orizont" class="orizont-dock-seal" data-nav="guide" style="cursor:pointer;" title="IPÎ Liceul Teoretic ORIZONT" />
+          <img src="/opennode-mark.svg" alt="OpenNode" class="on-dock-seal" data-nav="guide" style="cursor:pointer;background:transparent;padding:0;border-radius:10px;" title="OpenNode Smartboard" />
           <button class="dock-btn ${this.popover === 'menu' ? 'active' : ''}" data-nav="menu">
             ${ICONS.menu}
             <span class="dock-label">${t(L, 'menu')}</span>
@@ -1861,13 +1861,19 @@ class OpenNodeApp {
         this.store.commitTransaction();
       });
     } else if (this.popover === 'menu') {
+      const licOrg = localStorage.getItem('opennode_org_license') || '';
       panel.innerHTML = `
-        <div class="orizont-brand-banner">
-          <img src="/orizont-seal.png" alt="Orizont 1993" class="orizont-dock-seal" />
-          <div>
-            <p class="orizont-brand-title">IPÎ Liceul Teoretic „ORIZONT”</p>
-            <div class="orizont-brand-sub">OpenNode Smartboard • Fondat 1993</div>
+        <div class="on-brand-banner" style="justify-content:space-between;">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <img src="/opennode-mark.svg" alt="OpenNode" style="width:38px;height:38px;border-radius:10px;" />
+            <div>
+              <p class="on-brand-title">OpenNode Smartboard</p>
+              <div class="on-brand-sub">${licOrg ? `Licensed: ${licOrg}` : 'Personal Free • Org Evaluation'}</div>
+            </div>
           </div>
+          <button class="action-chip" data-license style="min-height:32px;padding:4px 10px;font-size:11px;">
+            🔑 ${licOrg ? 'Registered' : 'License'}
+          </button>
         </div>
 
         <div class="lang-bar">
@@ -1897,6 +1903,22 @@ class OpenNodeApp {
           this.renderUiShell();
           this.renderLiveLayer();
         });
+      });
+
+      panel.querySelector('[data-license]')?.addEventListener('click', () => {
+        const current = localStorage.getItem('opennode_org_license') || '';
+        const entered = window.prompt(
+          'OpenNode Dual License (by Jauysh)\n• Free for individuals & personal teaching.\n• Companies & organizations: enter Organization / Site License Name (or leave empty for evaluation):',
+          current,
+        );
+        if (entered !== null) {
+          if (entered.trim()) {
+            localStorage.setItem('opennode_org_license', entered.trim());
+          } else {
+            localStorage.removeItem('opennode_org_license');
+          }
+          this.renderPopover();
+        }
       });
 
       panel.querySelector('[data-file="import-pdf"]')?.addEventListener('click', () => {

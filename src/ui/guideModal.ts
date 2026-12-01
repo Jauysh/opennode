@@ -30,9 +30,9 @@ interface GuideLocaleContent {
 export const GUIDE_CONTENT: Record<LanguageCode, GuideLocaleContent> = {
   ro: {
     headerTitle: 'Ghidul Profesorului — OpenNode Smartboard',
-    headerSub: 'IPÎ Liceul Teoretic „ORIZONT” • Manual rapid interactiv',
+    headerSub: 'OpenNode • Manual rapid interactiv (Free Personal / Commercial Fleet)',
     printBtn: '🖨️ Ghid A4 (Imprimare)',
-    footerSupport: 'Suport IT Orizont: help.orizont.md • Lecțiile se salvează automat la fiecare linie.',
+    footerSupport: 'github.com/Jauysh/opennode • Lecțiile se salvează automat la fiecare linie.',
     tabs: {
       basics: '🖐️ Scriere & Gesturi',
       desktop: '🖥️ Peste PowerPoint / Ecran',
@@ -108,7 +108,7 @@ export const GUIDE_CONTENT: Record<LanguageCode, GuideLocaleContent> = {
         {
           badge: '🔒 Protecție 45 min',
           title: 'Publicare directă sigură pe tabla comună',
-          desc: 'Dacă vă conectați cu @orizont.md, sesiunea stă doar în memoria RAM și se deconectează automat după 45 min sau la închidere.',
+          desc: 'Dacă vă conectați cu Google Workspace, sesiunea stă doar în memoria RAM și se deconectează automat după 45 min sau la închidere.',
         },
         {
           badge: 'Manuale PDF',
@@ -120,9 +120,9 @@ export const GUIDE_CONTENT: Record<LanguageCode, GuideLocaleContent> = {
   },
   ru: {
     headerTitle: 'Руководство учителя — OpenNode Smartboard',
-    headerSub: 'IPÎ Теоретический лицей «ORIZONT» • Быстрая интерактивная инструкция',
+    headerSub: 'OpenNode • Быстрая интерактивная инструкция (Free Personal / Commercial)',
     printBtn: '🖨️ Памятка A4 (Печать)',
-    footerSupport: 'IT-поддержка Orizont: help.orizont.md • Автосохранение работает после каждого штриха.',
+    footerSupport: 'github.com/Jauysh/opennode • Автосохранение работает после каждого штриха.',
     tabs: {
       basics: '🖐️ Письмо и жесты',
       desktop: '🖥️ Поверх PowerPoint / Экрана',
@@ -198,7 +198,7 @@ export const GUIDE_CONTENT: Record<LanguageCode, GuideLocaleContent> = {
         {
           badge: '🔒 Защита 45 минут',
           title: 'Безопасность аккаунта на общей доске',
-          desc: 'При прямой публикации через @orizont.md доступ хранится строго в оперативной памяти (RAM) и автоматически закрывается через 45 минут.',
+          desc: 'При прямой публикации через Google аккаунт хранится строго в оперативной памяти (RAM) и автоматически закрывается через 45 минут.',
         },
         {
           badge: 'Импорт PDF-книг',
@@ -210,9 +210,9 @@ export const GUIDE_CONTENT: Record<LanguageCode, GuideLocaleContent> = {
   },
   en: {
     headerTitle: 'Teacher Quick Guide — OpenNode Smartboard',
-    headerSub: 'IPÎ “ORIZONT” Theoretical Lyceum • Interactive Classroom Manual',
+    headerSub: 'OpenNode • Interactive Classroom Manual (Free Personal / Commercial)',
     printBtn: '🖨️ Printable A4 Sheet',
-    footerSupport: 'Orizont IT Helpdesk: help.orizont.md • Crash-safe autosave runs after every stroke.',
+    footerSupport: 'github.com/Jauysh/opennode • Crash-safe autosave runs after every stroke.',
     tabs: {
       basics: '🖐️ Writing & Gestures',
       desktop: '🖥️ Desktop / PowerPoint',
@@ -288,7 +288,7 @@ export const GUIDE_CONTENT: Record<LanguageCode, GuideLocaleContent> = {
         {
           badge: '🔒 45-Min Guard',
           title: 'Shared classroom board privacy',
-          desc: 'Direct @orizont.md Google sign-in lives strictly in RAM and auto-expires after 45 minutes or when closing the app.',
+          desc: 'Direct Google Workspace sign-in lives strictly in RAM and auto-expires after 45 minutes or when closing the app.',
         },
         {
           badge: 'PDF Textbooks',
@@ -300,9 +300,9 @@ export const GUIDE_CONTENT: Record<LanguageCode, GuideLocaleContent> = {
   },
   tr: {
     headerTitle: 'Öğretmen Kullanım Rehberi — OpenNode',
-    headerSub: 'IPÎ “ORIZONT” Teorik Lisesi • Hızlı Etkileşimli Kılavuz',
+    headerSub: 'OpenNode • Hızlı Etkileşimli Kılavuz (Bireysel Ücretsiz / Kurumsal Lisans)',
     printBtn: '🖨️ A4 Yazdırılabilir Rehber',
-    footerSupport: 'Orizont BT Destek: help.orizont.md • Her çizgiden sonra otomatik kayıt yapılır.',
+    footerSupport: 'github.com/Jauysh/opennode • Her çizgiden sonra otomatik kayıt yapılır.',
     tabs: {
       basics: '🖐️ Yazma & Hareketler',
       desktop: '🖥️ Masaüstü / PowerPoint',
@@ -314,10 +314,10 @@ export const GUIDE_CONTENT: Record<LanguageCode, GuideLocaleContent> = {
         {
           badge: '1 Parmak / Kalem',
           title: 'Gecikmesiz akıcı yazı',
-          desc: 'Kalem veya parmakla anında yazın. Renk ve çizgi kalınlığını değiştirmek için “Kalem” düğmesine tekrar докунун.',
+          desc: 'Kalem veya parmakla anında yazın. Renk ve çizgi kalınlığını değiştirmek için “Kalem” düğmesine tekrar dokunun.',
         },
         {
-          badge: '🖐️ Avuç İçi Silги',
+          badge: '🖐️ Avuç İçi Silgi',
           title: 'Avuç içi veya yumrukla doğal silme',
           desc: 'Silgi düğmesini aramaya gerek yok; elinizin içini tahtaya koyarak gerçek kara tahta gibi anında silebilirsiniz.',
         },
@@ -378,7 +378,7 @@ export const GUIDE_CONTENT: Record<LanguageCode, GuideLocaleContent> = {
         {
           badge: '🔒 45 Dk Koruması',
           title: 'Ortak tahtada hesap güvenliği',
-          desc: '@orizont.md oturumu diske kaydedilmez; yalnızca RAM üzerinde tutulur ve 45 dakika sonra otomatik kapanır.',
+          desc: 'Google oturumu diske kaydedilmez; yalnızca RAM üzerinde tutulur ve 45 dakika sonra otomatik kapanır.',
         },
         {
           badge: 'PDF Kitaplar',
@@ -420,7 +420,7 @@ export function openTeacherGuideModal(
       <div class="guide-modal-card">
         <div class="guide-hero-header">
           <div style="display:flex;align-items:center;gap:14px;">
-            <img src="/orizont-seal.png" alt="Orizont 1993" style="width:52px;height:52px;border-radius:50%;background:#fff;padding:3px;box-shadow:0 0 0 2px #ffd600;" />
+            <img src="/opennode-mark.svg" alt="OpenNode" style="width:50px;height:50px;border-radius:14px;" />
             <div>
               <div style="font-size:11px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;color:#ffd600;">
                 ${content.headerSub}
@@ -479,7 +479,7 @@ export function openTeacherGuideModal(
         </div>
 
         <div class="guide-footer">
-          <span>🏛️ ${content.footerSupport}</span>
+          <span>🌐 ${content.footerSupport}</span>
           <a href="/guide.html?lang=${lang}" target="_blank" rel="noopener" style="padding:7px 14px;border-radius:9px;background:#002b5b;color:#ffd600;text-decoration:none;font-weight:800;font-size:12px;">
             ${content.printBtn}
           </a>
