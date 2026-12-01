@@ -5,12 +5,22 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::Mutex;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+
+struct OverlayRuntimeState {
+    mode: Mutex<String>,
+}
 
 #[derive(Clone, Serialize)]
 struct OverlayStatePayload {
     mode: String,
+}
+
+#[derive(Clone, Serialize)]
+struct OverlayColorPayload {
+    color: String,
 }
 
 #[derive(Serialize)]
@@ -19,22 +29,95 @@ pub struct GoogleTokenResponse {
     pub email: Option<String>,
 }
 
+#[derive(Serialize)]
+pub struct UpdateCheckInfo {
+    pub current_version: String,
+    pub latest_version: String,
+    pub download_url: Option<String>,
+    pub release_url: String,
+}
+
 #[cfg(target_os = "windows")]
-fn configure_win32_dock_window(window: &tauri::WebviewWindow) {
+fn configure_win32_dock_and_owner(
+    main_win: &tauri::WebviewWindow,
+    dock_win: &tauri::WebviewWindow,
+) {
+    use windows_sys::Win32::Foundation::HWND;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetWindowLongPtrW, SetWindowDisplayAffinity, SetWindowLongPtrW, GWL_EXSTYLE,
+        GetWindowLongPtrW, SetWindowDisplayAffinity, SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE,
+        GWLP_HWNDPARENT, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
         WDA_EXCLUDEFROMCAPTURE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
     };
-    if let Ok(hwnd) = window.hwnd() {
-        let raw = hwnd.0 as windows_sys::Win32::Foundation::HWND;
+
+    if let (Ok(m_hwnd), Ok(d_hwnd)) = (main_win.hwnd(), dock_win.hwnd()) {
+        let main_raw = m_hwnd.0 as HWND;
+        let dock_raw = d_hwnd.0 as HWND;
         unsafe {
-            let ex = GetWindowLongPtrW(raw, GWL_EXSTYLE);
+            let ex = GetWindowLongPtrW(dock_raw, GWL_EXSTYLE);
             SetWindowLongPtrW(
-                raw,
+                dock_raw,
                 GWL_EXSTYLE,
                 ex | (WS_EX_NOACTIVATE as isize) | (WS_EX_TOOLWINDOW as isize),
             );
-            let _ = SetWindowDisplayAffinity(raw, WDA_EXCLUDEFROMCAPTURE);
+            // Set main_win as owner of dock_win so Windows kernel NEVER orders main_win above dock_win!
+            SetWindowLongPtrW(dock_raw, GWLP_HWNDPARENT, main_raw as isize);
+            let _ = SetWindowDisplayAffinity(dock_raw, WDA_EXCLUDEFROMCAPTURE);
+            let _ = SetWindowPos(
+                dock_raw,
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn update_win32_main_cutout_region(
+    main_win: &tauri::WebviewWindow,
+    dock_win: &tauri::WebviewWindow,
+    cutout_dock: bool,
+) {
+    use windows_sys::Win32::Foundation::{HWND, RECT};
+    use windows_sys::Win32::Graphics::Gdi::{
+        CombineRgn, CreateRectRgn, DeleteObject, SetWindowRgn, RGN_DIFF,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowRect;
+
+    if let (Ok(m_hwnd), Ok(d_hwnd)) = (main_win.hwnd(), dock_win.hwnd()) {
+        let main_raw = m_hwnd.0 as HWND;
+        let dock_raw = d_hwnd.0 as HWND;
+        unsafe {
+            if !cutout_dock {
+                let _ = SetWindowRgn(main_raw, std::ptr::null_mut(), 1);
+                return;
+            }
+            let mut m_rc: RECT = std::mem::zeroed();
+            let mut d_rc: RECT = std::mem::zeroed();
+            if GetWindowRect(main_raw, &mut m_rc) == 0 || GetWindowRect(dock_raw, &mut d_rc) == 0 {
+                return;
+            }
+
+            let mw = (m_rc.right - m_rc.left).max(1);
+            let mh = (m_rc.bottom - m_rc.top).max(1);
+            let pad = 6;
+            let hx1 = (d_rc.left - m_rc.left - pad).max(0);
+            let hy1 = (d_rc.top - m_rc.top - pad).max(0);
+            let hx2 = (d_rc.right - m_rc.left + pad).min(mw);
+            let hy2 = (d_rc.bottom - m_rc.top + pad).min(mh);
+
+            let full_rgn = CreateRectRgn(0, 0, mw, mh);
+            let hole_rgn = CreateRectRgn(hx1, hy1, hx2, hy2);
+            let dst_rgn = CreateRectRgn(0, 0, 0, 0);
+            CombineRgn(dst_rgn, full_rgn, hole_rgn, RGN_DIFF);
+
+            DeleteObject(full_rgn);
+            DeleteObject(hole_rgn);
+            // OS takes ownership of dst_rgn on SetWindowRgn
+            let _ = SetWindowRgn(main_raw, dst_rgn, 1);
         }
     }
 }
@@ -54,7 +137,11 @@ fn set_win32_exclude_from_capture(window: &tauri::WebviewWindow, exclude: bool) 
 }
 
 #[tauri::command]
-fn set_desktop_overlay_mode(app: AppHandle, mode: String) -> Result<(), String> {
+fn set_desktop_overlay_mode(
+    app: AppHandle,
+    state: State<'_, OverlayRuntimeState>,
+    mode: String,
+) -> Result<(), String> {
     let main_win = app
         .get_webview_window("main")
         .ok_or_else(|| "main window not found".to_string())?;
@@ -62,16 +149,20 @@ fn set_desktop_overlay_mode(app: AppHandle, mode: String) -> Result<(), String> 
         .get_webview_window("dock")
         .ok_or_else(|| "dock window not found".to_string())?;
 
-    #[cfg(target_os = "windows")]
-    configure_win32_dock_window(&dock_win);
+    if let Ok(mut guard) = state.mode.lock() {
+        *guard = mode.clone();
+    }
 
     match mode.as_str() {
         "board" => {
             let _ = dock_win.hide();
+            #[cfg(target_os = "windows")]
+            {
+                update_win32_main_cutout_region(&main_win, &dock_win, false);
+                set_win32_exclude_from_capture(&main_win, false);
+            }
             let _ = main_win.set_always_on_top(false);
             let _ = main_win.set_ignore_cursor_events(false);
-            #[cfg(target_os = "windows")]
-            set_win32_exclude_from_capture(&main_win, false);
             let _ = main_win.show();
             let _ = main_win.set_focus();
         }
@@ -80,17 +171,33 @@ fn set_desktop_overlay_mode(app: AppHandle, mode: String) -> Result<(), String> 
             let _ = main_win.set_ignore_cursor_events(true);
             let _ = dock_win.show();
             let _ = dock_win.set_always_on_top(true);
+            #[cfg(target_os = "windows")]
+            {
+                update_win32_main_cutout_region(&main_win, &dock_win, false);
+                configure_win32_dock_and_owner(&main_win, &dock_win);
+            }
         }
         "pen" | "eraser" | "crop" => {
             let _ = main_win.set_always_on_top(true);
             let _ = main_win.set_ignore_cursor_events(false);
             let _ = dock_win.show();
             let _ = dock_win.set_always_on_top(true);
+            #[cfg(target_os = "windows")]
+            {
+                configure_win32_dock_and_owner(&main_win, &dock_win);
+                update_win32_main_cutout_region(&main_win, &dock_win, true);
+            }
         }
         _ => return Err(format!("Unsupported overlay mode: {mode}")),
     }
 
     let _ = app.emit("overlay-mode-changed", OverlayStatePayload { mode });
+    Ok(())
+}
+
+#[tauri::command]
+fn set_overlay_pen_color(app: AppHandle, color: String) -> Result<(), String> {
+    let _ = app.emit("overlay-color-changed", OverlayColorPayload { color });
     Ok(())
 }
 
@@ -127,7 +234,7 @@ fn capture_region_png_bytes(x: i32, y: i32, w: i32, h: i32) -> Result<Vec<u8>, S
             bmiHeader: BITMAPINFOHEADER {
                 biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
                 biWidth: width,
-                biHeight: -height, // top-down DIB
+                biHeight: -height,
                 biPlanes: 1,
                 biBitCount: 32,
                 biCompression: BI_RGB,
@@ -137,7 +244,7 @@ fn capture_region_png_bytes(x: i32, y: i32, w: i32, h: i32) -> Result<Vec<u8>, S
                 biClrUsed: 0,
                 biClrImportant: 0,
             },
-            bmiColors: [ std::mem::zeroed() ],
+            bmiColors: [std::mem::zeroed()],
         };
 
         let mut bgra = vec![0u8; (width * height * 4) as usize];
@@ -156,7 +263,6 @@ fn capture_region_png_bytes(x: i32, y: i32, w: i32, h: i32) -> Result<Vec<u8>, S
         DeleteDC(mem_dc);
         ReleaseDC(std::ptr::null_mut(), screen_dc);
 
-        // Convert BGRA -> RGBA
         for px in bgra.chunks_exact_mut(4) {
             px.swap(0, 2);
             px[3] = 255;
@@ -207,8 +313,8 @@ fn capture_screen_region(
         if let Some(ref mw) = main_win {
             set_win32_exclude_from_capture(mw, true);
         }
-        if let Some(ref dw) = dock_win {
-            configure_win32_dock_window(dw);
+        if let (Some(ref mw), Some(ref dw)) = (&main_win, &dock_win) {
+            configure_win32_dock_and_owner(mw, dw);
         }
     }
 
@@ -255,6 +361,120 @@ fn capture_screen_region(
 
     let png_bytes = capture_res?;
     Ok(format!("data:image/png;base64,{}", BASE64.encode(png_bytes)))
+}
+
+#[tauri::command]
+fn check_app_update() -> Result<UpdateCheckInfo, String> {
+    let current_version = env!("CARGO_PKG_VERSION").to_string();
+    let agent = ureq::AgentBuilder::new()
+        .timeout(Duration::from_secs(6))
+        .build();
+
+    let rel: serde_json::Value = agent
+        .get("https://api.github.com/repos/Jauysh/opennode/releases/latest")
+        .set("User-Agent", "OpenNode-Desktop-Updater")
+        .set("Accept", "application/vnd.github+json")
+        .call()
+        .map_err(|e| format!("Update check skipped: {e}"))?
+        .into_json()
+        .map_err(|e| e.to_string())?;
+
+    let latest_version = rel["tag_name"]
+        .as_str()
+        .unwrap_or(&current_version)
+        .trim_start_matches('v')
+        .to_string();
+
+    let release_url = rel["html_url"]
+        .as_str()
+        .unwrap_or("https://github.com/Jauysh/opennode/releases/latest")
+        .to_string();
+
+    let mut download_url: Option<String> = None;
+    if let Some(assets) = rel["assets"].as_array() {
+        for a in assets {
+            let name = a["name"].as_str().unwrap_or("");
+            if name == "OpenNode-x64-setup.exe" || name.ends_with("x64-setup.exe") {
+                if let Some(u) = a["browser_download_url"].as_str() {
+                    download_url = Some(u.to_string());
+                    if name == "OpenNode-x64-setup.exe" {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(UpdateCheckInfo {
+        current_version,
+        latest_version,
+        download_url,
+        release_url,
+    })
+}
+
+#[tauri::command]
+fn install_app_update(app: AppHandle, download_url: String) -> Result<(), String> {
+    if !download_url.starts_with("https://github.com/Jauysh/opennode/releases/") {
+        return Err("Untrusted update origin".into());
+    }
+
+    let agent = ureq::AgentBuilder::new()
+        .timeout(Duration::from_secs(45))
+        .build();
+
+    let resp = agent
+        .get(&download_url)
+        .set("User-Agent", "OpenNode-Desktop-Updater")
+        .call()
+        .map_err(|e| format!("Download failed: {e}"))?;
+
+    let mut bytes = Vec::new();
+    resp.into_reader()
+        .take(25 * 1024 * 1024)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+
+    // Verify genuine Windows PE executable header ("MZ") to prevent captive portal HTML execution
+    if bytes.len() < 400_000 || bytes[0] != b'M' || bytes[1] != b'Z' {
+        return Err("Invalid installer binary received".into());
+    }
+
+    let installer_path = std::env::temp_dir().join("OpenNode-update-setup.exe");
+    fs::write(&installer_path, &bytes).map_err(|e| e.to_string())?;
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+        let script_path = std::env::temp_dir().join("opennode_apply_update.cmd");
+        let current_exe = std::env::current_exe()
+            .unwrap_or_else(|_| PathBuf::from(r"C:\Program Files\OpenNode\OpenNode.exe"));
+        let script = format!(
+            "@echo off\r\ntimeout /t 1 /nobreak >nul\r\nstart /wait \"\" \"{}\" /S\r\ndel /f /q \"{}\" >nul 2>&1\r\nstart \"\" \"{}\"\r\ndel /f /q \"%~f0\" >nul 2>&1\r\n",
+            installer_path.to_string_lossy(),
+            installer_path.to_string_lossy(),
+            current_exe.to_string_lossy(),
+        );
+        fs::write(&script_path, script.as_bytes()).map_err(|e| e.to_string())?;
+
+        Command::new("cmd.exe")
+            .args(["/C", script_path.to_string_lossy().as_ref()])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+
+        app.exit(0);
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = app;
+        open_url_in_browser("https://github.com/Jauysh/opennode/releases/latest");
+    }
+
+    Ok(())
 }
 
 fn autosave_file_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -306,7 +526,6 @@ fn save_pdf_and_open_classroom(
     file_name: String,
     pdf_bytes: Vec<u8>,
 ) -> Result<String, String> {
-    // Prefer mounted Google Drive if available on Windows smartboard, else Desktop\OpenNode Lessons
     let target_dir = {
         let gdrive = PathBuf::from("G:\\My Drive\\Classroom");
         let gdrive_ru = PathBuf::from("G:\\Мой диск\\Classroom");
@@ -388,7 +607,7 @@ fn google_oauth_pkce_login(
         })
         .ok_or_else(|| "Authorization code not received".to_string())?;
 
-    let html = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<html><body style='background:#131821;color:#34d399;font-family:sans-serif;text-align:center;padding-top:80px;'><h2>✓ OpenNode Connected</h2><p>You can return to the smartboard now.</p><script>window.close();</script></body></html>";
+    let html = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<html><body style='background:#001d3d;color:#ffd600;font-family:sans-serif;text-align:center;padding-top:80px;'><h2>✓ OpenNode Connected</h2><p>You can return to the smartboard now.</p><script>window.close();</script></body></html>";
     let _ = stream.write_all(html.as_bytes());
 
     let token_resp: serde_json::Value = ureq::post("https://oauth2.googleapis.com/token")
@@ -424,9 +643,38 @@ fn google_oauth_pkce_login(
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(OverlayRuntimeState {
+            mode: Mutex::new("board".to_string()),
+        })
+        .on_window_event(|window, event| {
+            #[cfg(not(target_os = "windows"))]
+            let _ = (window, event);
+
+            #[cfg(target_os = "windows")]
+            if window.label() == "dock" {
+                if let WindowEvent::Moved(_) | WindowEvent::Resized(_) = event {
+                    let app = window.app_handle();
+                    let state = app.state::<OverlayRuntimeState>();
+                    let active_mode = state
+                        .mode
+                        .lock()
+                        .map(|m| m.clone())
+                        .unwrap_or_else(|_| "board".to_string());
+                    let cutout = matches!(active_mode.as_str(), "pen" | "eraser" | "crop");
+                    if let (Some(mw), Some(dw)) =
+                        (app.get_webview_window("main"), app.get_webview_window("dock"))
+                    {
+                        update_win32_main_cutout_region(&mw, &dw, cutout);
+                    }
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             set_desktop_overlay_mode,
+            set_overlay_pen_color,
             capture_screen_region,
+            check_app_update,
+            install_app_update,
             save_autosave,
             load_autosave,
             save_pdf_and_open_classroom,

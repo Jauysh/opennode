@@ -1,11 +1,10 @@
 [package]
 name = "opennode"
-version = "0.6.0"
+version = "0.7.0"
 description = "OpenNode — Ultra-lightweight Interactive Smartboard Suite"
 authors = ["Jauysh <https://github.com/Jauysh>"]
 license-file = "../LICENSE.md"
 repository = "https://github.com/Jauysh/opennode"
-homepage = "https://github.com/Jauysh/opennode"
 edition = "2021"
 
 [lib]

@@ -77,6 +77,11 @@ export interface TranslationSet {
   swapDockSide: string;
   enterTextPrompt: string;
   cropInstruction: string;
+  updateReady: string;
+  checkUpdates: string;
+  upToDateMsg: string;
+  updateConfirmPrompt: string;
+  updatingMsg: string;
 }
 
 export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
@@ -157,6 +162,11 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
     swapDockSide: 'Schimbă partea',
     enterTextPrompt: 'Introduceți textul sau formula:',
     cropInstruction: 'Trageți pe ecran pentru a decupa zona dorită pe tablă (ESC = anulare)',
+    updateReady: 'Actualizare',
+    checkUpdates: 'Verifică actualizări',
+    upToDateMsg: 'Aveți deja cea mai nouă versiune OpenNode!',
+    updateConfirmPrompt: 'Instalați acum versiunea nouă OpenNode? (Tabla curentă se salvează automat; repornire în ~3 secunde)',
+    updatingMsg: 'Se descarcă actualizarea (~2.3 MB)...',
   },
   ru: {
     menu: 'Меню',
@@ -235,6 +245,11 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
     swapDockSide: 'Сменить сторону',
     enterTextPrompt: 'Введите текст или формулу:',
     cropInstruction: 'Выделите область экрана для переноса на доску (ESC — отмена)',
+    updateReady: 'Обновить',
+    checkUpdates: 'Проверить обновления',
+    upToDateMsg: 'У вас уже установлена последняя версия OpenNode!',
+    updateConfirmPrompt: 'Установить новую версию OpenNode сейчас? (Текущий урок сохранится автоматически, перезапуск ~3 сек.)',
+    updatingMsg: 'Загрузка обновления (~2.3 MB)...',
   },
   en: {
     menu: 'Menu',
@@ -313,6 +328,11 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
     swapDockSide: 'Swap dock side',
     enterTextPrompt: 'Enter text or formula:',
     cropInstruction: 'Drag across the screen to snip onto the board (ESC to cancel)',
+    updateReady: 'Update',
+    checkUpdates: 'Check for updates',
+    upToDateMsg: 'OpenNode is already up to date!',
+    updateConfirmPrompt: 'Install the new OpenNode version now? (Your current board is saved automatically; restarts in ~3 sec)',
+    updatingMsg: 'Downloading update (~2.3 MB)...',
   },
   tr: {
     menu: 'Menü',
@@ -391,6 +411,11 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
     swapDockSide: 'Yön değiştir',
     enterTextPrompt: 'Metin veya formül girin:',
     cropInstruction: 'Tahtaya aktarmak istediğiniz alanı seçin (İptal: ESC)',
+    updateReady: 'Güncelle',
+    checkUpdates: 'Güncellemeleri denetle',
+    upToDateMsg: 'OpenNode zaten en güncel sürümde!',
+    updateConfirmPrompt: 'Yeni OpenNode sürümü şimdi yüklensin mi? (Mevcut ders otomatik kaydedilir; ~3 sn içinde yeniden başlar)',
+    updatingMsg: 'Güncelleme indiriliyor (~2.3 MB)...',
   },
 };
 

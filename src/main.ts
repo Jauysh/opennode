@@ -48,6 +48,7 @@ import {
 } from './storage/autosave';
 import { openClassroomModal } from './ui/classroomModal';
 import { openTeacherGuideModal, type GuideQuickAction } from './ui/guideModal';
+import { isNewerSemver } from './updater/version';
 import {
   buildCompassStroke,
   drawClassroomInstruments,
@@ -114,7 +115,10 @@ class OpenNodeApp {
 
   private overlayMode: OverlayMode = 'board';
   private overlayElements: BoardElement[] = [];
+  private overlayPenColor = '#EF4444';
   private cropScreenRect: RectBounds | null = null;
+  private pendingUpdate: { version: string; downloadUrl: string } | null = null;
+  private updateDismissed = false;
 
   private splitCount: SplitCount = 1;
   private studentZones: StudentZoneConfig[] = [
@@ -195,6 +199,8 @@ class OpenNodeApp {
     this.renderBoard();
     this.renderLiveLayer();
     this.renderUiShell();
+
+    setTimeout(() => void this.checkForUpdates(false), 3000);
   }
 
   private async bindTauriOverlayEvents(): Promise<void> {
@@ -213,6 +219,9 @@ class OpenNodeApp {
     await listen('clear-overlay-ink', () => {
       this.overlayElements = [];
       this.renderBoard();
+    });
+    await listen<{ color: string }>('overlay-color-changed', (ev) => {
+      this.overlayPenColor = ev.payload.color;
     });
   }
 
@@ -688,8 +697,8 @@ class OpenNodeApp {
           ? this.studentZones[zoneIdx].color
           : isHi
             ? this.highlighterColor
-            : this.overlayMode !== 'board' && this.penColor === '#FFFFFF'
-              ? '#EF4444' // Bright red ink by default on desktop overlay so it stands out on white slides!
+            : this.overlayMode !== 'board'
+              ? this.overlayPenColor
               : this.penColor;
 
       const stroke: StrokeElement = {
@@ -1356,6 +1365,15 @@ class OpenNodeApp {
             ${ICONS.help}
             <span class="dock-label">${t(L, 'guideBtn')}</span>
           </button>
+          ${
+            this.pendingUpdate && !this.updateDismissed
+              ? `
+            <button class="dock-btn classroom-highlight" data-nav="apply-update" title="v${this.pendingUpdate.version}">
+              ${ICONS.refresh}
+              <span class="dock-label">v${this.pendingUpdate.version}</span>
+            </button>`
+              : ''
+          }
         </div>
 
         <!-- Center Cluster -->
@@ -1490,6 +1508,9 @@ class OpenNodeApp {
     });
     this.uiLayer.querySelector('[data-nav="desktop"]')?.addEventListener('click', () => {
       void this.setOverlayMode('cursor');
+    });
+    this.uiLayer.querySelector('[data-nav="apply-update"]')?.addEventListener('click', () => {
+      void this.promptAndInstallUpdate();
     });
     this.uiLayer.querySelectorAll('[data-nav="guide"]').forEach((el) => {
       el.addEventListener('click', () => {
@@ -1893,6 +1914,9 @@ class OpenNodeApp {
           <button class="action-chip" data-file="export-pdf">💾 ${t(L, 'exportPdf')}</button>
           <button class="action-chip" data-file="save-onode">📦 ${t(L, 'saveLesson')}</button>
           <button class="action-chip" data-file="open-onode">📂 ${t(L, 'openLesson')}</button>
+          <button class="action-chip ${this.pendingUpdate ? 'selected' : ''}" data-file="check-update">
+            🔄 ${this.pendingUpdate ? `${t(L, 'updateReady')} (v${this.pendingUpdate.version})` : t(L, 'checkUpdates')}
+          </button>
         </div>
       `;
 
@@ -1940,6 +1964,14 @@ class OpenNodeApp {
       panel.querySelector('[data-file="open-onode"]')?.addEventListener('click', () => {
         this.closePopover();
         this.pickAndOpenOnode();
+      });
+      panel.querySelector('[data-file="check-update"]')?.addEventListener('click', () => {
+        this.closePopover();
+        if (this.pendingUpdate) {
+          void this.promptAndInstallUpdate();
+        } else {
+          void this.checkForUpdates(true);
+        }
       });
     } else if (this.popover === 'pages') {
       panel.innerHTML = `
@@ -2021,6 +2053,57 @@ class OpenNodeApp {
         this.classroomSession,
         (m) => this.showToast(m),
       );
+    }
+  }
+
+  private async checkForUpdates(manual: boolean): Promise<void> {
+    if (!isTauriRuntime()) return;
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const info = await invoke<{
+        current_version: string;
+        latest_version: string;
+        download_url: string | null;
+        release_url: string;
+      }>('check_app_update');
+
+      if (isNewerSemver(info.current_version, info.latest_version) && info.download_url) {
+        this.pendingUpdate = {
+          version: info.latest_version,
+          downloadUrl: info.download_url,
+        };
+        this.updateDismissed = false;
+        this.renderUiShell();
+        if (manual) {
+          await this.promptAndInstallUpdate();
+        }
+      } else if (manual) {
+        this.showToast(t(this.lang, 'upToDateMsg'));
+      }
+    } catch (err) {
+      if (manual) {
+        this.showToast(String(err));
+      }
+    }
+  }
+
+  private async promptAndInstallUpdate(): Promise<void> {
+    if (!this.pendingUpdate || !isTauriRuntime()) return;
+    const ok = window.confirm(
+      `${t(this.lang, 'updateConfirmPrompt')}\n\nv${this.pendingUpdate.version}`,
+    );
+    if (!ok) {
+      this.updateDismissed = true;
+      this.renderUiShell();
+      return;
+    }
+    try {
+      await saveCrashSafeAutosave(this.store.doc);
+      this.showToast(t(this.lang, 'updatingMsg'));
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('install_app_update', { downloadUrl: this.pendingUpdate.downloadUrl });
+    } catch (err) {
+      this.showToast(String(err));
     }
   }
 
