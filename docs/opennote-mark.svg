@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <defs>
+    <linearGradient id="boardTile" x1="120" y1="64" x2="904" y2="960" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1EA866"/>
+      <stop offset="52%" stop-color="#13794B"/>
+      <stop offset="100%" stop-color="#0B4F31"/>
+    </linearGradient>
+    <linearGradient id="frameGold" x1="96" y1="64" x2="928" y2="960" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE047"/>
+      <stop offset="50%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+    <linearGradient id="penBody" x1="480" y1="180" x2="860" y2="560" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="65%" stop-color="#F1F5F9"/>
+      <stop offset="100%" stop-color="#CBD5E1"/>
+    </linearGradient>
+    <linearGradient id="penCap" x1="720" y1="140" x2="900" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FB923C"/>
+      <stop offset="100%" stop-color="#EA580C"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer Rounded App Squircle (Golden Smartboard Frame) -->
+  <rect x="44" y="44" width="936" height="936" rx="224" fill="url(#frameGold)"/>
+
+  <!-- Inner Classroom Green Chalkboard Surface -->
+  <rect x="84" y="84" width="856" height="856" rx="188" fill="url(#boardTile)"/>
+
+  <!-- Subtle School Notebook Ruling Lines -->
+  <line x1="168" y1="310" x2="856" y2="310" stroke="#A7F3D0" stroke-opacity="0.22" stroke-width="10" stroke-linecap="round"/>
+  <line x1="168" y1="470" x2="856" y2="470" stroke="#A7F3D0" stroke-opacity="0.22" stroke-width="10" stroke-linecap="round"/>
+  <line x1="168" y1="630" x2="856" y2="630" stroke="#A7F3D0" stroke-opacity="0.22" stroke-width="10" stroke-linecap="round"/>
+
+  <!-- Bottom Smartboard Chalk Tray -->
+  <rect x="292" y="838" width="440" height="44" rx="22" fill="#FDE047"/>
+
+  <!-- Handwritten Chalk "N" Stroke Shadow -->
+  <path d="M188 700 C 242 444, 320 440, 358 624 C 392 778, 450 726, 501 593"
+        stroke="#062E1C" stroke-opacity="0.45" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Handwritten Chalk "N" Stroke Meeting Exact Pen Tip (495, 577) -->
+  <path d="M182 684 C 236 428, 314 424, 352 608 C 386 762, 444 710, 495 577"
+        stroke="#FFFFFF" stroke-width="58" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Stylus Pen Drop Shadow -->
+  <g transform="translate(14, 22) rotate(42 690 360)" opacity="0.36">
+    <rect x="628" y="130" width="124" height="390" rx="36" fill="#042416"/>
+    <polygon points="628,520 752,520 690,652" fill="#042416"/>
+  </g>
+
+  <!-- Bold Smartboard Stylus Pen Writing at 42° Angle -->
+  <g transform="rotate(42 690 360)">
+    <path d="M628 166 C628 134 654 108 686 108 L694 108 C726 108 752 134 752 166 L752 224 L628 224 Z" fill="url(#penCap)"/>
+    <rect x="628" y="218" width="124" height="34" fill="#FACC15"/>
+    <rect x="628" y="252" width="124" height="264" fill="url(#penBody)"/>
+    <rect x="652" y="264" width="26" height="240" rx="13" fill="#FFFFFF" opacity="0.85"/>
+    <polygon points="628,516 752,516 712,606 668,606" fill="#FDE68A"/>
+    <polygon points="668,606 712,606 690,652" fill="#EA580C"/>
+  </g>
+</svg>

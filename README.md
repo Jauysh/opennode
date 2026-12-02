@@ -1,59 +1,97 @@
-# OpenNote — Interactive Smartboard Suite
+<div align="center">
+  <img src="public/opennote-mark.svg" alt="OpenNote Smartboard Logo" width="108" height="108" />
 
-Ultra-lightweight (`~2.3 MB` installer), zero-bloat interactive whiteboard and live desktop annotation software built with **Tauri v2 (Rust) + HTML5 Canvas**.
+  # OpenNote — Ultra-Lightweight Smartboard & Live PDF Annotation Suite (`2.3 MB`)
 
-Created by **[Jauysh](https://github.com/Jauysh)** to replace heavy, crash-prone OEM smartboard suites (`Note 3 / Note 5`) on 65"–86" infrared touch panels — running smoothly even on `4 GB RAM` OPS modules, `Windows 10 IoT Enterprise LTSC`, and `Legacy BIOS/MBR` or `UEFI` systems.
+  **The fast, zero-bloat replacement for heavy classroom smartboard software (`EasiNote 5 / Note 5`, `Note 3`, `Bytello Note`, `SMART Notebook`, `Promethean ActivInspire`, `OpenBoard`, `Epic Pen`).**
 
-[![Download Latest Windows x64 Installer](https://img.shields.io/badge/Download-Windows_x64_(.exe_2.3_MB)-004B93?style=for-the-badge&logo=windows)](https://github.com/Jauysh/opennote/releases/latest/download/OpenNote-x64-setup.exe)
+  Built with **Rust (Tauri v2) + HTML5 Canvas** by **[Jauysh](https://github.com/Jauysh)** — engineered to run at `60 FPS` even on **`4 GB RAM` classroom OPS modules**, **`Windows 10 IoT Enterprise LTSC`**, and **`Windows 10 / 11 x64`** (`Legacy BIOS/MBR` & `UEFI`).
 
----
-
-## 1. Key Features
-
-| Module | Capabilities |
-| :--- | :--- |
-| **Chalkboard & Primary Notebooks** | Eye-friendly dark-green chalkboard (`#1B3B2B`), matte black, warm paper, and white school notebook (`#FCFDFF`) themes. Authentic primary rulings: **1st-Grade 65° Slanted Cursive (`Tip I`)**, **Double-Line (`Tip II`)**, **Large Math Grid (`1st Grade`)**, standard grid, 4-line English, 5-line Music Staff, red margins, bold-line toggle, and 7 locked 1-tap worksheets (*Number House, Clock Dial, Number Lines, Venn, Columns*). |
-| **IR Touch & Palm Erase** | `< 10 ms` calligraphic ink (`perfect-freehand` + coalesced `PointerEvents`); automatic **Palm / Fist Erase** via IR touch contact width; 2-finger pinch-zoom & pan; accidental-tap-proof slide-to-clear bar. |
-| **Dual-Window Desktop Overlay** | Separate native `Board` and `Floating Dock` (`WS_EX_NOACTIVATE`) windows so the first touch on an IR panel never misses. Instant toggle between `Cursor` (`WS_EX_TRANSPARENT` click-through), live `Pen` over PowerPoint/browsers, and **`Snip / Crop`** (`WDA_EXCLUDEFROMCAPTURE` + `BitBlt`) directly onto a new board slide. |
-| **Multi-Student Split-Board** | Splits large panels into **2 or 3 isolated student columns** with independent color/eraser bars and cross-border stroke clamping. |
-| **Classroom Geometry & Tools** | Magnetic straight-edge **Ruler** (cm ticks + live angle snap), **Protractor** (`0°–180°` ray), **Compass** (arc drawing), **Timer** (with chime), **Random Student Picker**, **Spotlight**, **Screen Curtain**, and built-in **4-Language Interactive Teacher Guide (`RO / RU / EN / TR`)** + printable A4 cheat-sheet. |
-| **Google Classroom & Vector PDF** | Import multi-page PDF textbooks (`locked` slides preserved during ink erase); export 1:1 vector PDFs (chalkboard or print-friendly white mode); 1-tap local Google Classroom launch or 2-tap direct API publish with **45-minute RAM-only session guard** for shared boards. |
+  [![Download Windows x64 .exe](https://img.shields.io/badge/Download_Windows_x64-.exe_(2.3_MB)-13794B?style=for-the-badge&logo=windows)](https://github.com/Jauysh/opennote/releases/latest/download/OpenNote-x64-setup.exe)
+  [![Download Enterprise .msi](https://img.shields.io/badge/Enterprise_GPO-.msi_(2.9_MB)-002B5B?style=for-the-badge&logo=windows)](https://github.com/Jauysh/opennote/releases/latest/download/OpenNote-x64.msi)
+  [![Official Website](https://img.shields.io/badge/Website-OpenNote_Landing-D97706?style=for-the-badge)](https://jauysh.github.io/opennote/)
+</div>
 
 ---
 
-## 2. Licensing (Free for Individuals / Commercial License for Organizations)
+## Why Switch from Note 5 / OEM Smartboard Software to OpenNote?
+
+Most interactive flat panels (`EMKOTECH`, `Seewo`, `Bytello`, `Newline`, `Hikvision`, `Vestel / FATİH`, `ViewSonic`, `Promethean`, `SMART`) ship with `600 MB – 1.2 GB` whiteboard suites that freeze `4 GB RAM` OPS computers, lag on first touch, shift ink when switching between cursor and pen, or demand cloud logins on shared classroom boards.
+
+| Feature | **OpenNote** | **EasiNote 5 / Note 5** | **SMART Notebook** | **OpenBoard** | **Epic Pen** |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Installer Size** | **`2.3 MB`** | `550 – 900 MB` | `1.2+ GB` | `~75 MB` | `~45 MB` |
+| **RAM Usage (`4 GB` OPS Friendly)** | **`~60 – 85 MB`** | `650 MB – 1.4 GB` | `900 MB+` | `~220 MB` | `~180 MB` |
+| **Cold Launch Speed** | **`< 0.5 sec`** | `8 – 25 sec` | `15 – 30 sec` | `3 – 5 sec` | `~2 sec` |
+| **Live Desktop Overlay (`0px` Shift Lock)** | **✅ Native Dual-Window** | ⚠️ Heavy / Freezes | ⚠️ Separate Helper | ⚠️ Captures Screen | ✅ Overlay Only |
+| **Write Over Any External PDF (`Chrome`/`Adobe`) → Export Multi-Page PDF** | **✅ 1-Tap `📸 +Page` Deck** | ❌ Manual Screenshots | ❌ Proprietary Import | ❌ Internal Only | ❌ Single Screenshot |
+| **IR Touch Palm / Fist Erase + Partial Vector Split Eraser** | **✅ Built-in (`60 FPS`)** | ✅ Built-in | ⚠️ Hardware-Locked | ❌ Whole/Pixel Only | ❌ Basic Eraser |
+| **Primary School Notebooks (`65° Slant`, Double-Line, Large Grid, Music)** | **✅ 10 Rulings + 7 Templates** | ⚠️ Limited | ⚠️ Paid Add-ons | ❌ Basic Grid Only | ❌ None |
+| **2–3 Student Split-Board + Magnetic Geometry Tools** | **✅ Built-in** | ✅ Built-in | ⚠️ Paid License | ⚠️ Basic Tools | ❌ None |
+| **Shared-Board Google Classroom Privacy (`45-Min RAM Guard`)** | **✅ Automatic** | ❌ Stays Logged In | ❌ Stays Logged In | ❌ Manual | ❌ None |
+| **Silent Auto-Update + AD GPO / MeshCentral `.exe` & `.msi`** | **✅ Native (`perMachine`)** | ❌ Intrusive Popups | ⚠️ Complex Admin Tool | ⚠️ Manual | ⚠️ Paid Tier |
+| **Mandatory Cloud Login / Telemetry** | **❌ Zero (100% Offline)** | ⚠️ Account Prompts | ⚠️ Subscription Nag | ❌ Zero | ⚠️ Freemium Lock |
+
+---
+
+## Core Classroom Capabilities
+
+1. **Eye-Friendly Chalkboard & Primary School Notebooks (`Grades 1–12`):**
+   - Dark-green chalkboard (`#1B3B2B`), matte black, warm paper, and crisp white school notebook (`#FCFDFF`) themes.
+   - **10 exact 1:1 rulings:** 1st-Grade **65° Slanted Cursive (`Caiet Tip I / Косая линейка`)**, 2nd-Grade **Double-Line (`Tip II`)**, **Large Math Grid (`1st Grade`)**, standard math grid, ruled, 4-line English, 5-line Music Staff, dot grid, and X/Y coordinate axes — with red margin & bold-line visibility toggles.
+   - **7 locked 1-tap worksheets:** *Number House, Teaching Clock, Number Lines (`0–10`, `0–20`), 2/3 Columns, Venn Diagram* (palm-erasing student answers never erases the worksheet!).
+2. **True Zero-Shift Live Desktop & External PDF Workflow:**
+   - Open any PDF textbook, PowerPoint, Word doc, or browser video in **Chrome, Edge, or Adobe Reader**.
+   - Switch effortlessly between **`Cursor`**, **1-tap color `Pen`**, **Analytic Partial `Eraser`**, and **`Snip`** with **`0px` coordinate lock** (`GWLP_HWNDPARENT`, movable `⋮⋮` floating pill dock).
+   - Tap **`📸 +Page`** after solving each page to capture the clean PDF page + editable vector formulas into a lesson deck, then tap **`📄 PDF`** once at the end of class to export a crisp multi-page PDF straight to **Google Classroom**!
+3. **Multi-Student Split-Board & Magnetic Geometry Box:**
+   - Split 65"–86" panels into **2 or 3 isolated student columns** with independent color/eraser bars.
+   - Magnetic straight-edge **Ruler** (pen automatically snaps to edge!), **Protractor**, **Compass**, **Classroom Timer**, **Random Student Picker**, **Spotlight**, and **Screen Curtain**.
+   - Built-in **4-Language Interactive Teacher Guide (`RO / RU / EN / TR`)** + printable A4 sheet.
+
+---
+
+## Licensing (Free for Individuals / Commercial Fleet License for Organizations)
 
 OpenNote uses a **WinRAR-style Dual License** — see [LICENSE.md](./LICENSE.md):
 
-| User Type | License Terms |
+| User Category | License Terms |
 | :--- | :--- |
-| **Individuals, Students & Independent Teachers** | **100% Free** for personal & individual classroom teaching use. Source code is publicly available to study, build, and customize personally. |
-| **Companies, Schools/Networks & Hardware OEMs** | **40-Day Uninterrupted Evaluation**, followed by a **Commercial Site / Fleet / OEM License** for multi-device organizational deployments or hardware bundling. Contact via [GitHub](https://github.com/Jauysh/opennote). |
+| **Individuals, Students & Personal Teaching** | **100% Free** for personal and individual educator use. Source code is open to inspect, build, and study. |
+| **Schools, School Networks, Companies & Hardware OEMs** | **40-Day Uninterrupted Evaluation** (never locks out a live class or `.onote`/`.pdf` files), followed by a **Commercial Site / Fleet / OEM License** for multi-device organizational deployments or panel bundling. Contact **[Jauysh](https://github.com/Jauysh/opennote/issues)**. |
 
 ---
 
-## 3. Silent Fleet Deployment (MeshCentral / GPO / Intune)
+## Silent Mass Deployment (Active Directory GPO / MeshCentral / Intune)
 
-The Windows NSIS installer uses `perMachine` mode (`C:\Program Files\OpenNote\OpenNote.exe` + `Public Desktop` shortcut for all users) and installs silently in ~3 seconds:
+Install silently across 10 to 1,000+ Windows classroom smartboards (`C:\Program Files\OpenNote\OpenNote.exe` + `Public Desktop` shortcut + automatic background updates):
 
 ```powershell
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$url = "https://github.com/Jauysh/opennote/releases/latest/download/OpenNote-x64-setup.exe"
-$installer = "$env:TEMP\OpenNote-x64-setup.exe"
-Invoke-WebRequest -Uri $url -OutFile $installer -UseBasicParsing
-Start-Process -FilePath $installer -ArgumentList "/S" -Wait
-Remove-Item $installer -Force -ErrorAction SilentlyContinue
+$exe = "$env:TEMP\OpenNote-x64-setup.exe"
+Invoke-WebRequest -Uri "https://github.com/Jauysh/opennote/releases/latest/download/OpenNote-x64-setup.exe" -OutFile $exe -UseBasicParsing
+Start-Process -FilePath $exe -ArgumentList "/S" -Wait
+Remove-Item $exe -Force -ErrorAction SilentlyContinue
 ```
 
-Full RMM guide: **[docs/MESHCENTRAL_DEPLOYMENT.md](./docs/MESHCENTRAL_DEPLOYMENT.md)**
+Full RMM & AD guide: **[docs/MESHCENTRAL_DEPLOYMENT.md](./docs/MESHCENTRAL_DEPLOYMENT.md)**
 
 ---
 
-## 4. Local Development
+## Multilingual Overview (Русский • Қазақша • Türkçe • Română)
+
+- **Русский (Лёгкая замена Note 5 / EasiNote 5 для интерактивных досок):** Ультралёгкая программа (`2.3 МБ`) для школьных интерактивных панелей (`EMKOTECH`, `Seewo`, `Newline`, `Hikvision` на `Windows 10/11` и `4 ГБ ОЗУ`). Не зависает, мгновенно запускается, поддерживает стирание ладонью, частичный векторный ластик, школьные тетради 1–4 классов (косая линейка `65°`, крупная клетка), рисование поверх любого PDF / PowerPoint со сбором многостраничного конспекта (`📸 +Слайд → PDF`), отправку в Google Classroom и тихую установку через AD GPO / MeshCentral.
+- **Қазақша (Интерактивті смарт-тақталарға арналған жеңіл OpenNote бағдарламасы):** Ауыр әрі қатып қала беретін `Note 5 / EasiNote` бағдарламаларын алмастыратын өте жеңіл (`2.3 МБ`) тақта және экран үстіне жазу жүйесі. Алақанмен өшіру, жартылай векторлық өшіргіш, бастауыш сынып дәптерлері (қиғаш сызық, ірі торкөз), кез келген PDF/презентация үстінен конспект жинау (`📸 +Слайд → PDF`), Google Classroom интеграциясы және авто-жаңарту бар.
+- **Türkçe (Akıllı Tahtalar İçin Hızlı Kalem ve PDF Üstüne Yazma Programı — Note 5 / Epic Pen Alternatifi):** `4 GB RAM` akıllı tahtalarda (`FATİH`, `EMKOTECH`, `Vestel`, `Seewo`) donmadan çalışan `2.3 MB` boyutunda interaktif tahta ve ekran kalemi yazılımı. Avuç içi silgi, kısmi vektörel silgi, ilkokul kılavuz çizgili defterler (`65°`), Chrome/Adobe üzerindeki PDF kitaplara yazıp tek tıkla çok sayfalı PDF ders notu kaydetme (`📸 +Sayfa`) ve Google Classroom desteği sunar.
+- **Română (Program rapid pentru tablă interactivă școlară — Alternativă Note 5 / OpenBoard):** Aplicație ultra-ușoară (`2.3 MB`) pentru table interactive școlare (`Windows 10/11`, `4 GB RAM`). Include ștergere cu palma, radieră parțială precisă, liniaturi școlare (**Caiet Tip I oblic 65°**, Tip II, pătrățele mari, portativ), adnotare direct peste PDF/PowerPoint cu export PDF multipagină și integrare Google Classroom.
+
+---
+
+## Local Development
 
 ```bash
 npm install
-npm test          # Run Vitest unit suite
+npm test          # Run 26 Vitest unit tests
 npm run dev       # Launch web/canvas dev server (http://localhost:1420)
 npm run tauri dev # Launch native Tauri v2 desktop app
 ```

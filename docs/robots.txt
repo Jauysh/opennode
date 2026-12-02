@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://jauysh.github.io/opennote/sitemap.xml

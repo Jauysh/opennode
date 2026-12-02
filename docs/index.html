@@ -1,0 +1,619 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OpenNote — Lightweight Smartboard Whiteboard &amp; PDF Annotation (Note 5 Alternative)</title>
+    <meta
+      name="description"
+      content="OpenNote (2.3 MB) is a fast, zero-bloat interactive smartboard whiteboard and live PDF screen annotation app for Windows 10/11 &amp; 4GB RAM classroom panels. Ideal EasiNote 5 / Note 5, SMART Notebook, OpenBoard, and Epic Pen alternative."
+    />
+    <meta
+      name="keywords"
+      content="OpenNote, EasiNote 5 alternative, Note 5 smartboard alternative, Bytello Note, SMART Notebook alternative, OpenBoard alternative, Epic Pen alternative, interactive whiteboard Windows 10 LTSC, EMKOTECH smartboard software, аналог Note 5, программа для интерактивной доски, akıllı tahta kalem programı, PDF üstüne yazma programı, program tablă interactivă"
+    />
+    <link rel="canonical" href="https://jauysh.github.io/opennote/" />
+    <link rel="icon" type="image/svg+xml" href="./opennote-mark.svg" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="OpenNote — 2.3 MB Smartboard Whiteboard &amp; Live PDF Annotation" />
+    <meta
+      property="og:description"
+      content="Replace laggy 900 MB smartboard apps (Note 5 / SMART Notebook) with a 2.3 MB Rust + Canvas classroom suite: palm erase, 1st-grade notebooks, 1-tap live PDF capture, Google Classroom, and silent AD GPO rollout."
+    />
+    <meta property="og:url" content="https://jauysh.github.io/opennote/" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "OpenNote",
+        "applicationCategory": "EducationalApplication",
+        "operatingSystem": "Windows 10, Windows 11, Windows 10 IoT Enterprise LTSC",
+        "softwareVersion": "0.8.1",
+        "fileSize": "2.3MB",
+        "downloadUrl": "https://github.com/Jauysh/opennote/releases/latest/download/OpenNote-x64-setup.exe",
+        "author": {
+          "@type": "Person",
+          "name": "Jauysh",
+          "url": "https://github.com/Jauysh"
+        },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD",
+          "description": "100% Free for individual teachers & students; 40-day evaluation + commercial fleet license for schools & organizations."
+        }
+      }
+    </script>
+
+    <style>
+      :root {
+        --navy: #002b5b;
+        --navy-deep: #001b3a;
+        --emerald: #13794b;
+        --emerald-bright: #1ea866;
+        --gold: #ffd600;
+        --amber: #f59e0b;
+        --sky: #f4f8fc;
+        --ice: #d5e2f2;
+        --text: #0f172a;
+        --muted: #475569;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        background: var(--sky);
+        color: var(--text);
+        line-height: 1.55;
+      }
+      a {
+        color: inherit;
+      }
+      .topbar {
+        background: var(--navy-deep);
+        color: #e2e8f0;
+        padding: 10px 20px;
+        border-bottom: 1px solid rgba(255, 214, 0, 0.25);
+      }
+      .container {
+        max-width: 1100px;
+        margin: 0 auto;
+        padding: 0 20px;
+      }
+      .topbar-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 800;
+        font-size: 18px;
+        color: #fff;
+        text-decoration: none;
+      }
+      .brand img {
+        width: 36px;
+        height: 36px;
+      }
+      .lang-switch {
+        display: flex;
+        gap: 6px;
+      }
+      .lang-btn {
+        padding: 5px 10px;
+        border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        background: rgba(255, 255, 255, 0.08);
+        color: #fff;
+        font-weight: 700;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .lang-btn.active {
+        background: var(--gold);
+        border-color: var(--gold);
+        color: var(--navy-deep);
+      }
+      .hero {
+        background: radial-gradient(circle at 80% 20%, #0d4a2e 0%, var(--navy) 58%, var(--navy-deep) 100%);
+        color: #fff;
+        padding: 56px 0 64px;
+        border-bottom: 4px solid var(--gold);
+      }
+      .hero-grid {
+        display: grid;
+        grid-template-columns: 1.15fr 0.85fr;
+        gap: 32px;
+        align-items: center;
+      }
+      @media (max-width: 860px) {
+        .hero-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      .pill-tag {
+        display: inline-block;
+        padding: 4px 12px;
+        border-radius: 999px;
+        background: rgba(255, 214, 0, 0.16);
+        border: 1px solid rgba(255, 214, 0, 0.45);
+        color: var(--gold);
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+      h1 {
+        font-size: clamp(28px, 4vw, 42px);
+        line-height: 1.16;
+        margin: 14px 0 14px;
+        font-weight: 900;
+      }
+      .hero-lead {
+        font-size: 17px;
+        color: #dbeafe;
+        margin: 0 0 24px;
+      }
+      .cta-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      .btn-primary {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        padding: 14px 22px;
+        border-radius: 14px;
+        background: var(--gold);
+        color: var(--navy-deep);
+        font-weight: 900;
+        font-size: 15.5px;
+        text-decoration: none;
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
+      }
+      .btn-secondary {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 14px 18px;
+        border-radius: 14px;
+        border: 1.5px solid rgba(255, 255, 255, 0.32);
+        background: rgba(255, 255, 255, 0.08);
+        color: #fff;
+        font-weight: 800;
+        font-size: 14.5px;
+        text-decoration: none;
+      }
+      .hero-meta {
+        margin-top: 14px;
+        font-size: 12.5px;
+        color: #cbd5e1;
+      }
+      .board-preview {
+        background: #145337;
+        border: 5px solid var(--amber);
+        border-radius: 22px;
+        padding: 20px;
+        box-shadow: 0 24px 54px rgba(0, 0, 0, 0.48);
+        position: relative;
+      }
+      .board-lines {
+        border-top: 1px dashed rgba(255, 255, 255, 0.2);
+        border-bottom: 1px dashed rgba(255, 255, 255, 0.2);
+        padding: 18px 8px;
+        margin-bottom: 16px;
+        font-family: Georgia, serif;
+      }
+      .formula {
+        font-size: 24px;
+        color: #fff;
+        font-weight: 700;
+        margin: 0 0 8px;
+      }
+      .formula span {
+        color: var(--gold);
+      }
+      .mock-dock {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding: 8px 10px;
+        border-radius: 14px;
+        background: rgba(0, 27, 58, 0.95);
+        border: 1px solid rgba(255, 214, 0, 0.45);
+        font-size: 11.5px;
+        font-weight: 800;
+      }
+      .dots {
+        display: flex;
+        gap: 4px;
+      }
+      .dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+      }
+      section {
+        padding: 52px 0;
+      }
+      h2 {
+        font-size: 27px;
+        color: var(--navy);
+        margin: 0 0 18px;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 16px;
+      }
+      .card {
+        background: #fff;
+        border: 1.5px solid var(--ice);
+        border-radius: 18px;
+        padding: 20px;
+        box-shadow: 0 6px 20px rgba(0, 43, 91, 0.05);
+      }
+      .card h3 {
+        margin: 0 0 8px;
+        color: var(--navy);
+        font-size: 17px;
+      }
+      .card p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      .table-wrap {
+        overflow-x: auto;
+        background: #fff;
+        border-radius: 18px;
+        border: 1.5px solid var(--ice);
+        box-shadow: 0 8px 24px rgba(0, 43, 91, 0.06);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
+      }
+      th,
+      td {
+        padding: 13px 15px;
+        text-align: left;
+        border-bottom: 1px solid #e2e8f0;
+      }
+      th {
+        background: var(--navy);
+        color: #fff;
+        font-weight: 800;
+      }
+      th.hi,
+      td.hi {
+        background: rgba(19, 121, 75, 0.09);
+        font-weight: 800;
+        color: #064e3b;
+      }
+      th.hi {
+        background: var(--emerald);
+        color: var(--gold);
+      }
+      pre {
+        background: var(--navy-deep);
+        color: #e2e8f0;
+        padding: 16px;
+        border-radius: 14px;
+        overflow-x: auto;
+        font-size: 13px;
+        border: 1px solid rgba(255, 214, 0, 0.3);
+      }
+      .seo-multilang {
+        background: #fff;
+        border-top: 1.5px solid var(--ice);
+        font-size: 13.5px;
+        color: var(--muted);
+      }
+      footer {
+        background: var(--navy-deep);
+        color: #94a3b8;
+        padding: 26px 0;
+        font-size: 13px;
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="container topbar-inner">
+        <a href="./" class="brand">
+          <img src="./opennote-mark.svg" alt="OpenNote icon" />
+          <span>OpenNote</span>
+        </a>
+        <div class="lang-switch">
+          <button class="lang-btn active" data-l="en">EN</button>
+          <button class="lang-btn" data-l="ru">RU</button>
+          <button class="lang-btn" data-l="kz">KZ</button>
+          <button class="lang-btn" data-l="tr">TR</button>
+          <button class="lang-btn" data-l="ro">RO</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="hero">
+      <div class="container hero-grid">
+        <div>
+          <span class="pill-tag" id="h-tag">2.3 MB • Rust + Canvas • Zero Lag on 4 GB RAM Panels</span>
+          <h1 id="h-title">Stop Waiting for Heavy Smartboard Software to Unfreeze.</h1>
+          <p class="hero-lead" id="h-lead">
+            OpenNote replaces bloated 900 MB OEM whiteboard suites (EasiNote 5 / Note 5, SMART Notebook, ActivInspire) with an instant-launch classroom chalkboard, 1st-grade notebooks, palm erase, and 1-tap PDF capture over any app.
+          </p>
+          <div class="cta-row">
+            <a
+              class="btn-primary"
+              href="https://github.com/Jauysh/opennote/releases/latest/download/OpenNote-x64-setup.exe"
+            >
+              ⬇ <span id="h-dl">Download for Windows (.exe — 2.3 MB)</span>
+            </a>
+            <a
+              class="btn-secondary"
+              href="https://github.com/Jauysh/opennote/releases/latest/download/OpenNote-x64.msi"
+            >
+              📦 MSI (AD GPO)
+            </a>
+            <a class="btn-secondary" href="https://github.com/Jauysh/opennote">GitHub ★</a>
+          </div>
+          <div class="hero-meta" id="h-meta">
+            Windows 10 / 11 &amp; IoT Enterprise LTSC (x64) • Free for Teachers &amp; Students • Auto-Updating
+          </div>
+        </div>
+
+        <div class="board-preview" aria-label="OpenNote Smartboard Preview">
+          <div style="display:flex;justify-content:space-between;font-size:12px;color:#a7f3d0;margin-bottom:10px;font-weight:700;">
+            <span>OpenNote v0.8 • 60 FPS</span>
+            <span>🖐️ Palm Erase Ready</span>
+          </div>
+          <div class="board-lines">
+            <p class="formula">∫ (2x + 3) dx = <span>x² + 3x + C</span></p>
+            <p style="margin:0;color:#d1fae5;font-size:14px;">
+              ✓ 0px Cursor ↔ Pen lock over Chrome, Adobe PDF &amp; PowerPoint
+            </p>
+          </div>
+          <div class="mock-dock">
+            <span>⋮⋮ Cursor</span>
+            <span>✏️ Pen</span>
+            <span class="dots">
+              <i class="dot" style="background:#ef4444"></i>
+              <i class="dot" style="background:#ffd600"></i>
+              <i class="dot" style="background:#38bdf8"></i>
+              <i class="dot" style="background:#4ade80"></i>
+            </span>
+            <span>🧽 Eraser</span>
+            <span style="color:#ffd600;">📸 +Page (3)</span>
+            <span style="background:#ffd600;color:#001b3a;padding:2px 7px;border-radius:6px;">📄 PDF</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <section>
+      <div class="container">
+        <h2 id="sec-features">Built for Real Classroom Teachers &amp; School IT Admins</h2>
+        <div class="cards">
+          <div class="card">
+            <h3>🖥️ Write Over Any PDF or App</h3>
+            <p>
+              Open any textbook in Chrome, Edge, or Adobe Reader. Annotate with 0px shift, tap
+              <strong>📸 +Page</strong> to collect slides, and export a clean multi-page vector PDF in 1 click.
+            </p>
+          </div>
+          <div class="card">
+            <h3>🖐️ Natural Palm &amp; Partial Eraser</h3>
+            <p>
+              Place your palm or fist flat on the infrared panel to wipe mistakes immediately, or split individual stroke segments cleanly without deleting whole formulas.
+            </p>
+          </div>
+          <div class="card">
+            <h3>📓 Primary Notebooks &amp; Split-Board</h3>
+            <p>
+              65° slanted 1st-grade cursive (Caiet Tip I), double-line, large math grid, music staff, locked clock/number-house worksheets, and 2–3 student split zones.
+            </p>
+          </div>
+          <div class="card">
+            <h3>🎓 Safe Shared-Board Classroom</h3>
+            <p>
+              1-tap local Google Classroom PDF launch or OAuth2 direct publish protected by a 45-minute RAM-only session guard so teachers never stay logged in.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section style="padding-top:8px;">
+      <div class="container">
+        <h2>OpenNote vs. Note 5 / SMART Notebook / OpenBoard / Epic Pen</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Capability</th>
+                <th class="hi">OpenNote</th>
+                <th>EasiNote 5 / Note 5</th>
+                <th>SMART Notebook</th>
+                <th>OpenBoard</th>
+                <th>Epic Pen</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Installer Size</strong></td>
+                <td class="hi">2.3 MB</td>
+                <td>550 – 900 MB</td>
+                <td>1.2+ GB</td>
+                <td>~75 MB</td>
+                <td>~45 MB</td>
+              </tr>
+              <tr>
+                <td><strong>RAM on 4 GB OPS Panels</strong></td>
+                <td class="hi">~65 MB (Never Freezes)</td>
+                <td>700 MB – 1.4 GB</td>
+                <td>900 MB+</td>
+                <td>~220 MB</td>
+                <td>~180 MB</td>
+              </tr>
+              <tr>
+                <td><strong>External PDF / Browser → Multi-Page PDF Deck</strong></td>
+                <td class="hi">✅ 1-Tap (📸 +Page)</td>
+                <td>❌ Manual</td>
+                <td>❌ Internal Only</td>
+                <td>❌ Internal Only</td>
+                <td>❌ Single PNG</td>
+              </tr>
+              <tr>
+                <td><strong>IR Palm Erase + Partial Split Eraser</strong></td>
+                <td class="hi">✅ Both Built-in</td>
+                <td>✅ Built-in</td>
+                <td>⚠️ Hardware Locked</td>
+                <td>❌ Basic</td>
+                <td>❌ Basic</td>
+              </tr>
+              <tr>
+                <td><strong>1st-Grade 65° Notebooks &amp; Worksheets</strong></td>
+                <td class="hi">✅ 10 Rulings + 7 Templates</td>
+                <td>⚠️ Limited</td>
+                <td>⚠️ Paid Add-on</td>
+                <td>❌ Basic Grid</td>
+                <td>❌ None</td>
+              </tr>
+              <tr>
+                <td><strong>Silent AD GPO / MeshCentral + Auto-Update</strong></td>
+                <td class="hi">✅ Native (.exe &amp; .msi)</td>
+                <td>❌ Intrusive</td>
+                <td>⚠️ Complex</td>
+                <td>⚠️ Manual</td>
+                <td>⚠️ Paid</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section style="padding-top:8px;">
+      <div class="container">
+        <h2>IT Admins: 5-Second Silent Rollout (Active Directory GPO / MeshCentral / Winget)</h2>
+        <p style="color:var(--muted);margin-top:0;">
+          Installs per-machine to <code>C:\Program Files\OpenNote</code>, creates a Public Desktop shortcut for all teachers, and silently auto-updates on exit/idle without interrupting lessons.
+        </p>
+        <pre><code>[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$exe = "$env:TEMP\OpenNote-x64-setup.exe"
+Invoke-WebRequest -Uri "https://github.com/Jauysh/opennote/releases/latest/download/OpenNote-x64-setup.exe" -OutFile $exe -UseBasicParsing
+Start-Process -FilePath $exe -ArgumentList "/S" -Wait
+Remove-Item $exe -Force -ErrorAction SilentlyContinue</code></pre>
+        <p style="font-size:13.5px;color:var(--muted);">
+          <strong>Dual Licensing (WinRAR Model):</strong> 100% Free for individual teachers, tutors, and students. Schools, multi-campus networks, enterprises, and smartboard hardware OEMs receive a 40-day uninterrupted evaluation followed by a Commercial Site / OEM License (<a href="https://github.com/Jauysh/opennote/blob/main/LICENSE.md">LICENSE.md</a>).
+        </p>
+      </div>
+    </section>
+
+    <section class="seo-multilang">
+      <div class="container">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:18px;">
+          <div>
+            <strong style="color:var(--navy);">🇷🇺 Русский — Аналог EasiNote 5 / Note 5</strong>
+            <p style="margin:6px 0 0;">
+              Быстрая программа для интерактивной доски (2.3 МБ) на Windows 10/11 и слабых OPS-панелях (4 ГБ ОЗУ). Стирание ладонью, частичный ластик, прописи 1 класса (65°), запись поверх любого PDF в Chrome/Adobe со сборкой конспекта в PDF и отправкой в Google Classroom.
+            </p>
+          </div>
+          <div>
+            <strong style="color:var(--navy);">🇰🇿 Қазақша — Смарт-тақтаға арналған OpenNote</strong>
+            <p style="margin:6px 0 0;">
+              Қатып қала беретін ауыр Note 5 бағдарламасын алмастыратын 2.3 МБ жеңіл тақта. Алақанмен өшіру, бастауыш сынып дәптерлері (қиғаш сызық, ірі торкөз), кез келген PDF үстіне жазып конспект сақтау және авто-жаңарту.
+            </p>
+          </div>
+          <div>
+            <strong style="color:var(--navy);">🇹🇷 Türkçe — Akıllı Tahta Kalem &amp; PDF Programı</strong>
+            <p style="margin:6px 0 0;">
+              FATİH, EMKOTECH, Vestel ve Seewo akıllı tahtalarda (4 GB RAM) donmadan çalışan 2.3 MB interaktif tahta ve ekran kalemi. Avuç içi silgi, 1. sınıf kılavuz çizgili defterler ve PDF kitap üstüne yazıp çok sayfalı ders notu kaydetme.
+            </p>
+          </div>
+          <div>
+            <strong style="color:var(--navy);">🇷🇴 Română — Program Tablă Interactivă Școlară</strong>
+            <p style="margin:6px 0 0;">
+              Alternativă rapidă (2.3 MB) la Note 5 și OpenBoard pentru table interactive. Ștergere cu palma, Caiet Tip I oblic 65°, pătrățele mari, adnotare peste PDF/PowerPoint și export rapid în Google Classroom.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <div class="container">
+        © 2026 <strong>OpenNote</strong> by <a href="https://github.com/Jauysh">Jauysh</a> •
+        <a href="https://github.com/Jauysh/opennote/releases/latest">Latest Release (v0.8.1)</a> •
+        <a href="https://github.com/Jauysh/opennote/blob/main/LICENSE.md">Dual License</a>
+      </div>
+    </footer>
+
+    <script>
+      const I18N = {
+        en: {
+          tag: '2.3 MB • Rust + Canvas • Zero Lag on 4 GB RAM Panels',
+          title: 'Stop Waiting for Heavy Smartboard Software to Unfreeze.',
+          lead: 'OpenNote replaces bloated 900 MB OEM whiteboard suites (EasiNote 5 / Note 5, SMART Notebook, ActivInspire) with an instant-launch classroom chalkboard, 1st-grade notebooks, palm erase, and 1-tap PDF capture over any app.',
+          dl: 'Download for Windows (.exe — 2.3 MB)',
+          meta: 'Windows 10 / 11 & IoT Enterprise LTSC (x64) • Free for Teachers & Students • Auto-Updating',
+        },
+        ru: {
+          tag: '2.3 МБ • Rust + Canvas • Летает даже на панелях с 4 ГБ ОЗУ',
+          title: 'Забудьте о зависаниях тяжёлого Note 5 на уроке.',
+          lead: 'OpenNote заменяет неповоротливые программы (EasiNote 5, Note 3, SMART Notebook) на мгновенную классную доску: стирание ладонью, школьные тетради 1–4 кл., запись поверх любого PDF и экспорт конспекта в 1 клик.',
+          dl: 'Скачать для Windows (.exe — 2.3 МБ)',
+          meta: 'Windows 10 / 11 и IoT LTSC (x64) • Бесплатно для учителей • Тихое автообновление',
+        },
+        kz: {
+          tag: '2.3 МБ • Rust + Canvas • 4 ГБ ОЗУ тақталарда мүлдем қатпайды',
+          title: 'Сабақ үстінде қатып қалатын ауыр Note 5-пен қоштасыңыз.',
+          lead: 'OpenNote — смарт-тақтаға арналған 0.5 секундта қосылатын жеңіл тақта: алақанмен өшіру, бастауыш дәптер торлары, кез келген PDF үстіне жазып конспект жинау (📸 +Слайд) және Google Classroom экспорты.',
+          dl: 'Windows үшін жүктеу (.exe — 2.3 МБ)',
+          meta: 'Windows 10 / 11 және IoT LTSC (x64) • Мұғалімдерге тегін • Автоматты жаңарту',
+        },
+        tr: {
+          tag: '2.3 MB • Rust + Canvas • 4 GB RAM Akıllı Tahtalarda Sıfır Donma',
+          title: 'Derste Donan Ağır Akıllı Tahta Programlarına Son.',
+          lead: 'OpenNote; hantal Note 5, SMART Notebook ve Epic Pen yazılımlarının yerini alır: avuç içi silgi, ilkokul kılavuz çizgili defterler, her türlü PDF üzerine yazma ve tek tıkla çok sayfalı PDF ders notu kaydı.',
+          dl: 'Windows İçin İndir (.exe — 2.3 MB)',
+          meta: 'Windows 10 / 11 & IoT LTSC (x64) • Öğretmenler İçin Ücretsiz • Otomatik Güncelleme',
+        },
+        ro: {
+          tag: '2.3 MB • Rust + Canvas • Fără blocaje pe table cu 4 GB RAM',
+          title: 'Înlocuiți aplicațiile greoaie Note 5 care îngheață în timpul orei.',
+          lead: 'OpenNote pornește în 0.5 secunde: ștergere naturală cu palma, Caiet Tip I (65°) și pătrățele mari, scriere direct peste orice PDF deschis în Chrome/Adobe și export rapid în Google Classroom.',
+          dl: 'Descarcă pentru Windows (.exe — 2.3 MB)',
+          meta: 'Windows 10 / 11 & IoT LTSC (x64) • Gratuit pentru profesori • Actualizare automată',
+        },
+      };
+      document.querySelectorAll('.lang-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const c = I18N[btn.dataset.l];
+          if (!c) return;
+          document.querySelectorAll('.lang-btn').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          document.getElementById('h-tag').textContent = c.tag;
+          document.getElementById('h-title').textContent = c.title;
+          document.getElementById('h-lead').textContent = c.lead;
+          document.getElementById('h-dl').textContent = c.dl;
+          document.getElementById('h-meta').textContent = c.meta;
+        });
+      });
+    </script>
+  </body>
+</html>

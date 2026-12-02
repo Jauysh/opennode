@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+
+PackageIdentifier: Jauysh.OpenNote
+PackageVersion: 0.8.1
+PackageLocale: en-US
+Publisher: Jauysh
+PublisherUrl: https://github.com/Jauysh
+PublisherSupportUrl: https://github.com/Jauysh/opennote/issues
+Author: Jauysh
+PackageName: OpenNote
+PackageUrl: https://jauysh.github.io/opennote/
+License: Freeware / Commercial Dual License
+LicenseUrl: https://github.com/Jauysh/opennote/blob/main/LICENSE.md
+Copyright: Copyright (c) 2026 Jauysh
+ShortDescription: Ultra-lightweight (2.3 MB) interactive smartboard whiteboard and live PDF screen annotation suite for classrooms.
+Description: >-
+  OpenNote is a fast, zero-bloat classroom chalkboard, primary school notebook (65-degree slanted cursive, large math grid, music staff), and live desktop/PDF annotation suite built with Tauri v2 (Rust) and HTML5 Canvas. Designed to replace heavy smartboard suites (EasiNote 5 / Note 5, SMART Notebook, OpenBoard, Epic Pen) on 4 GB RAM classroom OPS panels running Windows 10/11 and Windows 10 IoT Enterprise LTSC. Features infrared palm erase, partial vector stroke eraser, 2-3 student split-board, magnetic geometry tools, 1-tap multi-page desktop PDF capture, and 45-minute RAM-guarded Google Classroom export.
+Moniker: opennote
+Tags:
+  - smartboard
+  - whiteboard
+  - interactive-whiteboard
+  - screen-annotation
+  - chalkboard
+  - pdf-annotation
+  - classroom
+  - education
+  - teaching
+  - easinote
+  - openboard
+ReleaseNotesUrl: https://github.com/Jauysh/opennote/releases/tag/v0.8.1
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0
