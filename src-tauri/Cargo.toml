@@ -4,7 +4,7 @@ version = "0.8.0"
 description = "OpenNote — Ultra-lightweight Interactive Smartboard Suite"
 authors = ["Jauysh <https://github.com/Jauysh>"]
 license-file = "../LICENSE.md"
-repository = "https://github.com/Jauysh/opennode"
+repository = "https://github.com/Jauysh/opennote"
 edition = "2021"
 
 [lib]

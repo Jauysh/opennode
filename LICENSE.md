@@ -1,6 +1,6 @@
 # OpenNote Community & Commercial Dual License
 
-**Copyright (c) 2026 Jauysh (`https://github.com/Jauysh/opennode`). All rights reserved.**
+**Copyright (c) 2026 Jauysh (`https://github.com/Jauysh/opennote`). All rights reserved.**
 
 OpenNote is source-available software distributed under a **Dual Licensing Model** (similar to WinRAR / PolyForm Noncommercial + Commercial License):
 
@@ -20,7 +20,7 @@ Permission is hereby granted, **free of charge**, to any **individual natural pe
 Any **company, corporation, private enterprise, commercial school network, training center, government/municipal fleet deployment, or hardware OEM/distributor** deploying OpenNote across multiple organization-owned devices or bundling OpenNote with hardware/services must obtain a **Commercial Site or OEM License** after a **40-day evaluation period**.
 
 * **Uninterrupted Classroom Evaluation (WinRAR Principle):** OpenNote never locks teachers out of an active lesson or corrupts user files `.onode` / `.pdf` after the evaluation window. Unlicensed institutional deployments remain functional for evaluation while requiring commercial registration for continued organizational use.
-* **Commercial Licensing & Inquiries:** Contact **Jauysh** via GitHub (`https://github.com/Jauysh/opennode`).
+* **Commercial Licensing & Inquiries:** Contact **Jauysh** via GitHub (`https://github.com/Jauysh/opennote`).
 
 ---
 

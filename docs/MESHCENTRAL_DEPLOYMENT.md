@@ -23,7 +23,7 @@ Deploy or update **OpenNote** silently across 1 to 500+ Windows interactive smar
 
 ```powershell
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$url = "https://github.com/Jauysh/opennode/releases/latest/download/OpenNote-x64-setup.exe"
+$url = "https://github.com/Jauysh/opennote/releases/latest/download/OpenNote-x64-setup.exe"
 $installer = "$env:TEMP\OpenNote-x64-setup.exe"
 
 Invoke-WebRequest -Uri $url -OutFile $installer -UseBasicParsing

@@ -32,7 +32,7 @@ export const GUIDE_CONTENT: Record<LanguageCode, GuideLocaleContent> = {
     headerTitle: 'Ghidul Profesorului — OpenNote Smartboard',
     headerSub: 'OpenNote • Manual rapid interactiv (Free Personal / Commercial Fleet)',
     printBtn: '🖨️ Ghid A4 (Imprimare)',
-    footerSupport: 'github.com/Jauysh/opennode • Lecțiile se salvează automat la fiecare linie.',
+    footerSupport: 'github.com/Jauysh/opennote • Lecțiile se salvează automat la fiecare linie.',
     tabs: {
       basics: '🖐️ Scriere & Gesturi',
       desktop: '🖥️ Peste PowerPoint / Ecran',
@@ -122,7 +122,7 @@ export const GUIDE_CONTENT: Record<LanguageCode, GuideLocaleContent> = {
     headerTitle: 'Руководство учителя — OpenNote Smartboard',
     headerSub: 'OpenNote • Быстрая интерактивная инструкция (Free Personal / Commercial)',
     printBtn: '🖨️ Памятка A4 (Печать)',
-    footerSupport: 'github.com/Jauysh/opennode • Автосохранение работает после каждого штриха.',
+    footerSupport: 'github.com/Jauysh/opennote • Автосохранение работает после каждого штриха.',
     tabs: {
       basics: '🖐️ Письмо и жесты',
       desktop: '🖥️ Поверх PowerPoint / Экрана',
@@ -212,7 +212,7 @@ export const GUIDE_CONTENT: Record<LanguageCode, GuideLocaleContent> = {
     headerTitle: 'Teacher Quick Guide — OpenNote Smartboard',
     headerSub: 'OpenNote • Interactive Classroom Manual (Free Personal / Commercial)',
     printBtn: '🖨️ Printable A4 Sheet',
-    footerSupport: 'github.com/Jauysh/opennode • Crash-safe autosave runs after every stroke.',
+    footerSupport: 'github.com/Jauysh/opennote • Crash-safe autosave runs after every stroke.',
     tabs: {
       basics: '🖐️ Writing & Gestures',
       desktop: '🖥️ Desktop / PowerPoint',
@@ -302,7 +302,7 @@ export const GUIDE_CONTENT: Record<LanguageCode, GuideLocaleContent> = {
     headerTitle: 'Öğretmen Kullanım Rehberi — OpenNote',
     headerSub: 'OpenNote • Hızlı Etkileşimli Kılavuz (Bireysel Ücretsiz / Kurumsal Lisans)',
     printBtn: '🖨️ A4 Yazdırılabilir Rehber',
-    footerSupport: 'github.com/Jauysh/opennode • Her çizgiden sonra otomatik kayıt yapılır.',
+    footerSupport: 'github.com/Jauysh/opennote • Her çizgiden sonra otomatik kayıt yapılır.',
     tabs: {
       basics: '🖐️ Yazma & Hareketler',
       desktop: '🖥️ Masaüstü / PowerPoint',
