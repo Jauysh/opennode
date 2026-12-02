@@ -1,10 +1,10 @@
-# OpenNode — Interactive Smartboard Suite
+# OpenNote — Interactive Smartboard Suite
 
 Ultra-lightweight (`~2.3 MB` installer), zero-bloat interactive whiteboard and live desktop annotation software built with **Tauri v2 (Rust) + HTML5 Canvas**.
 
 Created by **[Jauysh](https://github.com/Jauysh)** to replace heavy, crash-prone OEM smartboard suites (`Note 3 / Note 5`) on 65"–86" infrared touch panels — running smoothly even on `4 GB RAM` OPS modules, `Windows 10 IoT Enterprise LTSC`, and `Legacy BIOS/MBR` or `UEFI` systems.
 
-[![Download Latest Windows x64 Installer](https://img.shields.io/badge/Download-Windows_x64_(.exe_2.3_MB)-004B93?style=for-the-badge&logo=windows)](https://github.com/Jauysh/opennode/releases/latest/download/OpenNode-x64-setup.exe)
+[![Download Latest Windows x64 Installer](https://img.shields.io/badge/Download-Windows_x64_(.exe_2.3_MB)-004B93?style=for-the-badge&logo=windows)](https://github.com/Jauysh/opennode/releases/latest/download/OpenNote-x64-setup.exe)
 
 ---
 
@@ -23,7 +23,7 @@ Created by **[Jauysh](https://github.com/Jauysh)** to replace heavy, crash-prone
 
 ## 2. Licensing (Free for Individuals / Commercial License for Organizations)
 
-OpenNode uses a **WinRAR-style Dual License** — see [LICENSE.md](./LICENSE.md):
+OpenNote uses a **WinRAR-style Dual License** — see [LICENSE.md](./LICENSE.md):
 
 | User Type | License Terms |
 | :--- | :--- |
@@ -34,12 +34,12 @@ OpenNode uses a **WinRAR-style Dual License** — see [LICENSE.md](./LICENSE.md)
 
 ## 3. Silent Fleet Deployment (MeshCentral / GPO / Intune)
 
-The Windows NSIS installer uses `perMachine` mode (`C:\Program Files\OpenNode\OpenNode.exe` + `Public Desktop` shortcut for all users) and installs silently in ~3 seconds:
+The Windows NSIS installer uses `perMachine` mode (`C:\Program Files\OpenNote\OpenNote.exe` + `Public Desktop` shortcut for all users) and installs silently in ~3 seconds:
 
 ```powershell
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$url = "https://github.com/Jauysh/opennode/releases/latest/download/OpenNode-x64-setup.exe"
-$installer = "$env:TEMP\OpenNode-x64-setup.exe"
+$url = "https://github.com/Jauysh/opennode/releases/latest/download/OpenNote-x64-setup.exe"
+$installer = "$env:TEMP\OpenNote-x64-setup.exe"
 Invoke-WebRequest -Uri $url -OutFile $installer -UseBasicParsing
 Start-Process -FilePath $installer -ArgumentList "/S" -Wait
 Remove-Item $installer -Force -ErrorAction SilentlyContinue

@@ -2,6 +2,7 @@ import './styles/main.css';
 import { EphemeralClassroomSession } from './classroom/session';
 import {
   eraseElementsAtPoint,
+  eraseElementsPartialAtPoint,
   hitTestElementsInRect,
   normalizeRect,
   translateElements,
@@ -39,7 +40,12 @@ import type {
   ViewportTransform,
 } from './engine/types';
 import { t } from './i18n/translations';
-import { exportDocumentToPdfBytes, importPdfPagesAsImages } from './pdf/pdfService';
+import {
+  exportDocumentToPdfBytes,
+  getPdfPageCount,
+  importPdfPagesAsImages,
+  parsePdfPageRange,
+} from './pdf/pdfService';
 import {
   isTauriRuntime,
   loadCrashSafeAutosave,
@@ -107,18 +113,26 @@ interface ActivePointerState {
   lastWorldY: number;
 }
 
-class OpenNodeApp {
+class OpenNoteApp {
   private store = new BoardStore();
   private classroomSession = new EphemeralClassroomSession();
-  private lang: LanguageCode = (localStorage.getItem('opennode_lang') as LanguageCode) || 'ro';
-  private dockSwapped = localStorage.getItem('opennode_swapped') === '1';
+  private lang: LanguageCode =
+    (localStorage.getItem('opennote_lang') as LanguageCode) ||
+    (localStorage.getItem('opennode_lang') as LanguageCode) ||
+    'ro';
+  private dockSwapped =
+    (localStorage.getItem('opennote_swapped') ?? localStorage.getItem('opennode_swapped')) === '1';
 
   private overlayMode: OverlayMode = 'board';
   private overlayElements: BoardElement[] = [];
   private overlayPenColor = '#EF4444';
+  private overlayCapturedSlides = 0;
+  private dockBounds: RectBounds | null = null;
   private cropScreenRect: RectBounds | null = null;
-  private pendingUpdate: { version: string; downloadUrl: string } | null = null;
+  private pendingUpdate: { version: string; downloadUrl: string; staged: boolean } | null = null;
   private updateDismissed = false;
+  private lastInteractionAt = Date.now();
+  private partialEraser = true;
 
   private splitCount: SplitCount = 1;
   private studentZones: StudentZoneConfig[] = [
@@ -200,7 +214,20 @@ class OpenNodeApp {
     this.renderLiveLayer();
     this.renderUiShell();
 
-    setTimeout(() => void this.checkForUpdates(false), 3000);
+    // Silently check & stage updates in background after 5s + auto-apply during 15-min idle break
+    setTimeout(() => void this.checkForUpdates(false), 5000);
+    setInterval(() => void this.tryIdleAutoUpdate(), 60_000);
+  }
+
+  private isInsideDockBounds(sx: number, sy: number): boolean {
+    if (!this.dockBounds || this.overlayMode === 'board') return false;
+    const pad = 4;
+    return (
+      sx >= this.dockBounds.x - pad &&
+      sx <= this.dockBounds.x + this.dockBounds.width + pad &&
+      sy >= this.dockBounds.y - pad &&
+      sy <= this.dockBounds.y + this.dockBounds.height + pad
+    );
   }
 
   private async bindTauriOverlayEvents(): Promise<void> {
@@ -222,6 +249,15 @@ class OpenNodeApp {
     });
     await listen<{ color: string }>('overlay-color-changed', (ev) => {
       this.overlayPenColor = ev.payload.color;
+    });
+    await listen<RectBounds>('dock-bounds-changed', (ev) => {
+      this.dockBounds = ev.payload;
+    });
+    await listen('request-capture-overlay-page', () => {
+      void this.captureOverlayPageToDeck(true);
+    });
+    await listen('request-export-overlay-pdf', () => {
+      void this.exportOverlayDeckPdf();
     });
   }
 
@@ -245,6 +281,7 @@ class OpenNodeApp {
   }
 
   private handleKeyDown(e: KeyboardEvent): void {
+    this.lastInteractionAt = Date.now();
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
       e.preventDefault();
       if (e.shiftKey) this.store.redo();
@@ -464,6 +501,8 @@ class OpenNodeApp {
     c.addEventListener('contextmenu', (e) => e.preventDefault());
 
     c.addEventListener('pointerdown', (e) => {
+      this.lastInteractionAt = Date.now();
+      if (this.isInsideDockBounds(e.clientX, e.clientY)) return;
       if (this.popover) this.closePopover();
       c.setPointerCapture(e.pointerId);
 
@@ -729,6 +768,7 @@ class OpenNodeApp {
     c.addEventListener('pointermove', (e) => {
       const state = this.pointers.get(e.pointerId);
       if (!state) return;
+      this.lastInteractionAt = Date.now();
 
       state.clientX = e.clientX;
       state.clientY = e.clientY;
@@ -993,13 +1033,106 @@ class OpenNodeApp {
   }
 
   private eraseAtWorld(wx: number, wy: number, rWorld: number, zoneIdx?: number): void {
+    const eraseFn = this.partialEraser ? eraseElementsPartialAtPoint : eraseElementsAtPoint;
     if (this.overlayMode === 'board') {
       this.store.updateElementsLive(
-        eraseElementsAtPoint(this.store.activePage.elements, wx, wy, rWorld, zoneIdx),
+        eraseFn(this.store.activePage.elements, wx, wy, rWorld, zoneIdx),
       );
     } else {
-      this.overlayElements = eraseElementsAtPoint(this.overlayElements, wx, wy, rWorld);
+      this.overlayElements = eraseFn(this.overlayElements, wx, wy, rWorld);
       this.renderBoard();
+    }
+  }
+
+  private async captureOverlayPageToDeck(showToastBanner: boolean): Promise<boolean> {
+    try {
+      let dataUrl: string;
+      if (isTauriRuntime()) {
+        const { invoke } = await import('@tauri-apps/api/core');
+        dataUrl = await invoke<string>('capture_full_screen');
+      } else {
+        dataUrl = this.boardCanvas.toDataURL('image/png');
+      }
+
+      const bgSlide = {
+        id: createId('desk-page'),
+        type: 'image' as const,
+        x: 0,
+        y: 0,
+        width: window.innerWidth,
+        height: window.innerHeight,
+        dataUrl,
+        locked: true,
+      };
+      const clonedStrokes: BoardElement[] = this.overlayElements.map((el) =>
+        el.type === 'stroke'
+          ? {
+              ...el,
+              id: createId('ov-ink'),
+              points: el.points.map((pt) => ({ ...pt })),
+            }
+          : { ...el, id: createId('ov-el') },
+      );
+
+      const slideElements: BoardElement[] = [bgSlide, ...clonedStrokes];
+
+      // If page 1 is still completely blank, populate page 1 directly instead of leaving an empty chalkboard slide!
+      if (this.store.doc.pages.length === 1 && this.store.doc.pages[0].elements.length === 0) {
+        const p0 = this.store.doc.pages[0];
+        p0.background = 'white';
+        p0.pattern = 'none';
+        p0.showMargin = false;
+        this.store.updateElementsLive(slideElements);
+      } else {
+        const idx = this.store.insertPageWithElements(slideElements, 'white');
+        this.store.doc.pages[idx].pattern = 'none';
+        this.store.doc.pages[idx].showMargin = false;
+      }
+
+      this.overlayElements = [];
+      this.overlayCapturedSlides += 1;
+      this.renderBoard();
+
+      if (isTauriRuntime()) {
+        const { emit } = await import('@tauri-apps/api/event');
+        await emit('overlay-deck-count', { count: this.overlayCapturedSlides });
+      }
+      if (showToastBanner) {
+        this.showToast(`📸 #${this.overlayCapturedSlides} — ${t(this.lang, 'capturePageSaved')}`);
+      }
+      return true;
+    } catch (err) {
+      this.showToast(String(err));
+      return false;
+    }
+  }
+
+  private async exportOverlayDeckPdf(): Promise<void> {
+    try {
+      // Automatically capture the live annotated screen if there is uncaptured ink or zero slides yet!
+      if (this.overlayElements.length > 0 || this.overlayCapturedSlides === 0) {
+        await this.captureOverlayPageToDeck(false);
+      }
+
+      const stamp = new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', '-');
+      const fileName = `OpenNote_${stamp}.pdf`;
+      const bytes = await exportDocumentToPdfBytes(this.store.doc, {
+        printFriendlyWhite: false,
+        pageWidth: window.innerWidth || 1920,
+        pageHeight: window.innerHeight || 1080,
+      });
+
+      if (isTauriRuntime()) {
+        const { invoke } = await import('@tauri-apps/api/core');
+        await invoke('save_pdf_and_open_classroom', {
+          fileName,
+          pdfBytes: Array.from(bytes),
+        });
+      } else {
+        triggerBrowserDownload(bytes, fileName, 'application/pdf');
+      }
+    } catch (err) {
+      this.showToast(String(err));
     }
   }
 
@@ -1348,7 +1481,7 @@ class OpenNodeApp {
       <div class="bottom-zone ${this.dockSwapped ? 'swapped' : ''}">
         <!-- Left Cluster -->
         <div class="dock-cluster">
-          <img src="/opennode-mark.svg" alt="OpenNode" class="on-dock-seal" data-nav="guide" style="cursor:pointer;background:transparent;padding:0;border-radius:10px;" title="OpenNode Smartboard" />
+          <img src="/opennote-mark.svg" alt="OpenNote" class="on-dock-seal" data-nav="guide" style="cursor:pointer;background:transparent;padding:0;border-radius:10px;" title="OpenNote Smartboard" />
           <button class="dock-btn ${this.popover === 'menu' ? 'active' : ''}" data-nav="menu">
             ${ICONS.menu}
             <span class="dock-label">${t(L, 'menu')}</span>
@@ -1387,6 +1520,20 @@ class OpenNodeApp {
             <span class="color-dot-indicator" style="background:${this.penColor}"></span>
             <span class="dock-label">${t(L, 'pen')}</span>
           </button>
+          <div class="inline-color-strip">
+            ${(isDarkTheme(this.store.activePage.background)
+              ? ['#FFFFFF', '#FACC15', '#38BDF8', '#FB7185', '#4ADE80']
+              : ['#1D4ED8', '#1E293B', '#EF4444', '#16A34A', '#D97706']
+            )
+              .map(
+                (col) => `
+              <button class="quick-color-dot ${this.tool === 'pen' && this.penColor === col ? 'selected' : ''}"
+                data-quickcol="${col}"
+                style="background:${col};"></button>
+            `,
+              )
+              .join('')}
+          </div>
           <button class="dock-btn ${this.tool === 'highlighter' ? 'active' : ''}" data-tool="highlighter">
             ${ICONS.highlighter}
             <span class="color-dot-indicator" style="background:${this.highlighterColor}"></span>
@@ -1461,6 +1608,15 @@ class OpenNodeApp {
       });
     });
 
+    this.uiLayer.querySelectorAll<HTMLButtonElement>('[data-quickcol]').forEach((b) => {
+      b.addEventListener('click', () => {
+        this.penColor = b.dataset.quickcol!;
+        this.tool = 'pen';
+        this.closePopover();
+        this.renderUiShell();
+      });
+    });
+
     this.uiLayer.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const picked = btn.dataset.tool as ActiveTool;
@@ -1520,6 +1676,7 @@ class OpenNodeApp {
           this.lang,
           (nextLang) => {
             this.lang = nextLang;
+            localStorage.setItem('opennote_lang', nextLang);
             localStorage.setItem('opennode_lang', nextLang);
             this.renderUiShell();
             this.renderLiveLayer();
@@ -1536,7 +1693,7 @@ class OpenNodeApp {
     });
     this.uiLayer.querySelector('[data-nav="swap"]')?.addEventListener('click', () => {
       this.dockSwapped = !this.dockSwapped;
-      localStorage.setItem('opennode_swapped', this.dockSwapped ? '1' : '0');
+      localStorage.setItem('opennote_swapped', this.dockSwapped ? '1' : '0');
       this.renderUiShell();
     });
     this.uiLayer.querySelector('[data-nav="prev-page"]')?.addEventListener('click', () => {
@@ -1609,6 +1766,10 @@ class OpenNodeApp {
     } else if (this.popover === 'eraser') {
       panel.innerHTML = `
         <p class="popover-section-title">${t(L, 'eraser')}</p>
+        <div class="chip-grid" style="margin-bottom:10px;">
+          <button class="action-chip ${this.partialEraser ? 'selected' : ''}" data-emode="partial">✂️ ${t(L, 'eraserPartial')}</button>
+          <button class="action-chip ${!this.partialEraser ? 'selected' : ''}" data-emode="whole">🧹 ${t(L, 'eraserWhole')}</button>
+        </div>
         <div class="size-row">
           ${[20, 34, 56]
             .map(
@@ -1623,6 +1784,12 @@ class OpenNodeApp {
         </div>
         <div class="slide-clear-hint">👉 ${t(L, 'slideToClear')}</div>
       `;
+      panel.querySelectorAll<HTMLButtonElement>('[data-emode]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.partialEraser = b.dataset.emode === 'partial';
+          this.renderPopover();
+        });
+      });
       panel.querySelectorAll<HTMLButtonElement>('[data-er]').forEach((b) => {
         b.addEventListener('click', () => {
           this.eraserRadius = Number(b.dataset.er);
@@ -1882,13 +2049,16 @@ class OpenNodeApp {
         this.store.commitTransaction();
       });
     } else if (this.popover === 'menu') {
-      const licOrg = localStorage.getItem('opennode_org_license') || '';
+      const licOrg =
+        localStorage.getItem('opennote_org_license') ||
+        localStorage.getItem('opennode_org_license') ||
+        '';
       panel.innerHTML = `
         <div class="on-brand-banner" style="justify-content:space-between;">
           <div style="display:flex;align-items:center;gap:10px;">
-            <img src="/opennode-mark.svg" alt="OpenNode" style="width:38px;height:38px;border-radius:10px;" />
+            <img src="/opennote-mark.svg" alt="OpenNote" style="width:38px;height:38px;border-radius:10px;" />
             <div>
-              <p class="on-brand-title">OpenNode Smartboard</p>
+              <p class="on-brand-title">OpenNote Smartboard</p>
               <div class="on-brand-sub">${licOrg ? `Licensed: ${licOrg}` : 'Personal Free • Org Evaluation'}</div>
             </div>
           </div>
@@ -1923,6 +2093,7 @@ class OpenNodeApp {
       panel.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((b) => {
         b.addEventListener('click', () => {
           this.lang = b.dataset.lang as LanguageCode;
+          localStorage.setItem('opennote_lang', this.lang);
           localStorage.setItem('opennode_lang', this.lang);
           this.renderUiShell();
           this.renderLiveLayer();
@@ -1930,15 +2101,19 @@ class OpenNodeApp {
       });
 
       panel.querySelector('[data-license]')?.addEventListener('click', () => {
-        const current = localStorage.getItem('opennode_org_license') || '';
+        const current =
+          localStorage.getItem('opennote_org_license') ||
+          localStorage.getItem('opennode_org_license') ||
+          '';
         const entered = window.prompt(
-          'OpenNode Dual License (by Jauysh)\n• Free for individuals & personal teaching.\n• Companies & organizations: enter Organization / Site License Name (or leave empty for evaluation):',
+          'OpenNote Dual License (by Jauysh)\n• Free for individuals & personal teaching.\n• Companies & organizations: enter Organization / Site License Name (or leave empty for evaluation):',
           current,
         );
         if (entered !== null) {
           if (entered.trim()) {
-            localStorage.setItem('opennode_org_license', entered.trim());
+            localStorage.setItem('opennote_org_license', entered.trim());
           } else {
+            localStorage.removeItem('opennote_org_license');
             localStorage.removeItem('opennode_org_license');
           }
           this.renderPopover();
@@ -1957,7 +2132,7 @@ class OpenNodeApp {
         this.closePopover();
         triggerBrowserDownload(
           this.store.serialize(),
-          `${this.store.doc.title}.onode`,
+          `${this.store.doc.title}.onote`,
           'application/json',
         );
       });
@@ -2060,23 +2235,27 @@ class OpenNodeApp {
     if (!isTauriRuntime()) return;
     try {
       const { invoke } = await import('@tauri-apps/api/core');
+      const cmd = manual ? 'check_app_update' : 'stage_app_update';
       const info = await invoke<{
         current_version: string;
         latest_version: string;
         download_url: string | null;
         release_url: string;
-      }>('check_app_update');
+        staged: boolean;
+      }>(cmd);
 
       if (isNewerSemver(info.current_version, info.latest_version) && info.download_url) {
         this.pendingUpdate = {
           version: info.latest_version,
           downloadUrl: info.download_url,
+          staged: Boolean(info.staged),
         };
-        this.updateDismissed = false;
-        this.renderUiShell();
         if (manual) {
+          this.updateDismissed = false;
+          this.renderUiShell();
           await this.promptAndInstallUpdate();
         }
+        // In background (manual === false): NO popup or button needed — update installs automatically on exit or 15-min idle break!
       } else if (manual) {
         this.showToast(t(this.lang, 'upToDateMsg'));
       }
@@ -2084,6 +2263,21 @@ class OpenNodeApp {
       if (manual) {
         this.showToast(String(err));
       }
+    }
+  }
+
+  private async tryIdleAutoUpdate(): Promise<void> {
+    if (!isTauriRuntime() || !this.pendingUpdate?.staged) return;
+    if (this.pointers.size > 0) return;
+    const idleMs = Date.now() - this.lastInteractionAt;
+    if (idleMs < 15 * 60 * 1000) return;
+
+    try {
+      await saveCrashSafeAutosave(this.store.doc);
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('apply_staged_update', { relaunch: true });
+    } catch {
+      // Will retry on close or next idle interval
     }
   }
 
@@ -2101,7 +2295,11 @@ class OpenNodeApp {
       await saveCrashSafeAutosave(this.store.doc);
       this.showToast(t(this.lang, 'updatingMsg'));
       const { invoke } = await import('@tauri-apps/api/core');
-      await invoke('install_app_update', { downloadUrl: this.pendingUpdate.downloadUrl });
+      if (this.pendingUpdate.staged) {
+        await invoke('apply_staged_update', { relaunch: true });
+      } else {
+        await invoke('install_app_update', { downloadUrl: this.pendingUpdate.downloadUrl });
+      }
     } catch (err) {
       this.showToast(String(err));
     }
@@ -2115,9 +2313,26 @@ class OpenNodeApp {
       const file = input.files?.[0];
       if (!file) return;
       const buf = await file.arrayBuffer();
-      const slides = await importPdfPagesAsImages(buf, window.innerWidth, window.innerHeight);
+      const totalPages = await getPdfPageCount(buf);
+      let chosenPages: number[] | undefined;
+      if (totalPages > 8) {
+        const promptMsg = t(this.lang, 'pdfPageRangePrompt').replace('{n}', String(totalPages));
+        const entered = window.prompt(promptMsg, `1-${Math.min(15, totalPages)}`);
+        if (entered === null) return;
+        chosenPages = parsePdfPageRange(entered, totalPages, 80);
+      }
+
+      const slides = await importPdfPagesAsImages(
+        buf,
+        window.innerWidth,
+        window.innerHeight,
+        80,
+        chosenPages,
+      );
       for (const img of slides) {
-        this.store.insertPageWithElements([img], this.store.activePage.background);
+        const idx = this.store.insertPageWithElements([img], 'white');
+        this.store.doc.pages[idx].pattern = 'none';
+        this.store.doc.pages[idx].showMargin = false;
       }
     });
     input.click();
@@ -2131,7 +2346,7 @@ class OpenNodeApp {
   private pickAndOpenOnode(): void {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.onode,application/json';
+    input.accept = '.onote,.onode,application/json';
     input.addEventListener('change', async () => {
       const file = input.files?.[0];
       if (!file) return;
@@ -2145,5 +2360,5 @@ class OpenNodeApp {
 
 const appTarget = document.getElementById('app');
 if (appTarget) {
-  void new OpenNodeApp().mount(appTarget);
+  void new OpenNoteApp().mount(appTarget);
 }

@@ -49,7 +49,7 @@ export class BoardStore {
       const firstPage = createBlankPage('chalk-green', 'none');
       this.doc = {
         version: 1,
-        title: `OpenNode_${new Date().toISOString().slice(0, 10)}`,
+        title: `OpenNote_${new Date().toISOString().slice(0, 10)}`,
         updatedAt: new Date().toISOString(),
         activePageIndex: 0,
         pages: [firstPage],
@@ -270,7 +270,7 @@ export class BoardStore {
   static deserialize(json: string): BoardStore {
     const parsed = JSON.parse(json) as BoardDocument;
     if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.pages)) {
-      throw new Error('Invalid OpenNode document');
+      throw new Error('Invalid OpenNote document');
     }
     return new BoardStore(parsed);
   }

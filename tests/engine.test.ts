@@ -4,7 +4,12 @@ import {
   computeTwoFingerTransform,
   screenToWorld,
 } from '../src/engine/gestures';
-import { eraseElementsAtPoint, hitTestElementsInRect, translateElements } from '../src/engine/geometry';
+import {
+  eraseElementsAtPoint,
+  eraseElementsPartialAtPoint,
+  hitTestElementsInRect,
+  translateElements,
+} from '../src/engine/geometry';
 import { BoardStore } from '../src/engine/store';
 import type { ImageElement, ShapeElement, StrokeElement } from '../src/engine/types';
 
@@ -105,6 +110,41 @@ describe('Eraser & Lasso Hit-Testing (preserving locked PDF backgrounds)', () =>
   it('erases intersecting ink stroke without erasing locked PDF background image', () => {
     const remaining = eraseElementsAtPoint([pdfBg, stroke, rectShape], 100, 52, 20);
     expect(remaining.map((e) => e.id)).toEqual(['pdf-page-1', 'sh1']);
+  });
+
+  it('splits a long stroke cleanly into two segments with partial vector eraser while preserving locked PDF', () => {
+    const longLine: StrokeElement = {
+      id: 'long-1',
+      type: 'stroke',
+      tool: 'pen',
+      color: '#EF4444',
+      size: 4,
+      opacity: 1,
+      points: [
+        { x: 0, y: 100, pressure: 0.5 },
+        { x: 500, y: 100, pressure: 0.5 },
+      ],
+    };
+    const after = eraseElementsPartialAtPoint([pdfBg, longLine], 250, 100, 20);
+    // pdfBg remains untouched + longLine is split into left & right segments!
+    expect(after).toHaveLength(3);
+    expect(after[0].id).toBe('pdf-page-1');
+    const leftSeg = after[1] as StrokeElement;
+    const rightSeg = after[2] as StrokeElement;
+    expect(leftSeg.points[0].x).toBeCloseTo(0, 1);
+    expect(leftSeg.points[leftSeg.points.length - 1].x).toBeLessThan(232);
+    expect(rightSeg.points[0].x).toBeGreaterThan(268);
+    expect(rightSeg.points[rightSeg.points.length - 1].x).toBeCloseTo(500, 1);
+  });
+
+  it('partially erases one edge of a rectangle shape without deleting the other three sides', () => {
+    const after = eraseElementsPartialAtPoint([rectShape], 375, 300, 15);
+    expect(after.length).toBeGreaterThanOrEqual(1);
+    // Bottom edge y=420 must still exist in the remaining stroke points
+    const hasBottomEdge = after.some(
+      (el) => el.type === 'stroke' && el.points.some((p) => Math.abs(p.y - 420) < 1),
+    );
+    expect(hasBottomEdge).toBe(true);
   });
 
   it('selects unlocked elements inside lasso rectangle and moves them cleanly', () => {

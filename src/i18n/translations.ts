@@ -82,6 +82,12 @@ export interface TranslationSet {
   upToDateMsg: string;
   updateConfirmPrompt: string;
   updatingMsg: string;
+  capturePageBtn: string;
+  capturePageSaved: string;
+  quickPdfBtn: string;
+  eraserPartial: string;
+  eraserWhole: string;
+  pdfPageRangePrompt: string;
 }
 
 export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
@@ -135,8 +141,8 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
     clearTemplatesBtn: 'Elimină șablonul',
     importPdf: 'Deschide PDF',
     exportPdf: 'Salvează PDF',
-    saveLesson: 'Salvează (.onode)',
-    openLesson: 'Deschide (.onode)',
+    saveLesson: 'Salvează (.onote)',
+    openLesson: 'Deschide (.onote)',
     classroomSend: 'Google Classroom',
     classroomQuickDesc: 'Salvează lecția ca PDF și deschide imediat Google Classroom în browser:',
     classroomQuickBtn: 'Salvează PDF & Deschide Classroom',
@@ -164,9 +170,15 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
     cropInstruction: 'Trageți pe ecran pentru a decupa zona dorită pe tablă (ESC = anulare)',
     updateReady: 'Actualizare',
     checkUpdates: 'Verifică actualizări',
-    upToDateMsg: 'Aveți deja cea mai nouă versiune OpenNode!',
-    updateConfirmPrompt: 'Instalați acum versiunea nouă OpenNode? (Tabla curentă se salvează automat; repornire în ~3 secunde)',
+    upToDateMsg: 'Aveți deja cea mai nouă versiune OpenNote!',
+    updateConfirmPrompt: 'Instalați acum versiunea nouă OpenNote? (Tabla curentă se salvează automat; repornire în ~3 secunde)',
     updatingMsg: 'Se descarcă actualizarea (~2.3 MB)...',
+    capturePageBtn: '+Pagină',
+    capturePageSaved: 'Pagina a fost adăugată în conspect!',
+    quickPdfBtn: 'PDF',
+    eraserPartial: 'Parțial (Precis)',
+    eraserWhole: 'Linie întreagă',
+    pdfPageRangePrompt: 'PDF-ul are {n} pagini. Introduceți paginile dorite (ex: 1-10 sau 45-48):',
   },
   ru: {
     menu: 'Меню',
@@ -218,8 +230,8 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
     clearTemplatesBtn: 'Убрать шаблон',
     importPdf: 'Открыть PDF',
     exportPdf: 'Экспорт в PDF',
-    saveLesson: 'Сохранить (.onode)',
-    openLesson: 'Открыть (.onode)',
+    saveLesson: 'Сохранить (.onote)',
+    openLesson: 'Открыть (.onote)',
     classroomSend: 'Google Classroom',
     classroomQuickDesc: 'Сохранить конспект в PDF и сразу открыть Google Classroom в браузере:',
     classroomQuickBtn: 'Сохранить PDF и открыть Classroom',
@@ -247,9 +259,15 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
     cropInstruction: 'Выделите область экрана для переноса на доску (ESC — отмена)',
     updateReady: 'Обновить',
     checkUpdates: 'Проверить обновления',
-    upToDateMsg: 'У вас уже установлена последняя версия OpenNode!',
-    updateConfirmPrompt: 'Установить новую версию OpenNode сейчас? (Текущий урок сохранится автоматически, перезапуск ~3 сек.)',
+    upToDateMsg: 'У вас уже установлена последняя версия OpenNote!',
+    updateConfirmPrompt: 'Установить новую версию OpenNote сейчас? (Текущий урок сохранится автоматически, перезапуск ~3 сек.)',
     updatingMsg: 'Загрузка обновления (~2.3 MB)...',
+    capturePageBtn: '+Слайд',
+    capturePageSaved: 'Страница добавлена в конспект!',
+    quickPdfBtn: 'PDF',
+    eraserPartial: 'Частичный (Точный)',
+    eraserWhole: 'Всю линию',
+    pdfPageRangePrompt: 'В PDF {n} стр. Какие страницы открыть? (например: 1-10 или 45-48):',
   },
   en: {
     menu: 'Menu',
@@ -301,8 +319,8 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
     clearTemplatesBtn: 'Remove template',
     importPdf: 'Import PDF',
     exportPdf: 'Export PDF',
-    saveLesson: 'Save (.onode)',
-    openLesson: 'Open (.onode)',
+    saveLesson: 'Save (.onote)',
+    openLesson: 'Open (.onote)',
     classroomSend: 'Google Classroom',
     classroomQuickDesc: 'Export lesson notes as PDF and open Google Classroom in browser:',
     classroomQuickBtn: 'Save PDF & Open Classroom',
@@ -330,9 +348,15 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
     cropInstruction: 'Drag across the screen to snip onto the board (ESC to cancel)',
     updateReady: 'Update',
     checkUpdates: 'Check for updates',
-    upToDateMsg: 'OpenNode is already up to date!',
-    updateConfirmPrompt: 'Install the new OpenNode version now? (Your current board is saved automatically; restarts in ~3 sec)',
+    upToDateMsg: 'OpenNote is already up to date!',
+    updateConfirmPrompt: 'Install the new OpenNote version now? (Your current board is saved automatically; restarts in ~3 sec)',
     updatingMsg: 'Downloading update (~2.3 MB)...',
+    capturePageBtn: '+Page',
+    capturePageSaved: 'Page added to lesson notes!',
+    quickPdfBtn: 'PDF',
+    eraserPartial: 'Partial (Split)',
+    eraserWhole: 'Whole stroke',
+    pdfPageRangePrompt: 'PDF has {n} pages. Enter page range to open (e.g. 1-10 or 45-48):',
   },
   tr: {
     menu: 'Menü',
@@ -384,8 +408,8 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
     clearTemplatesBtn: 'Şablonu kaldır',
     importPdf: 'PDF Aç',
     exportPdf: 'PDF Kaydet',
-    saveLesson: 'Kaydet (.onode)',
-    openLesson: 'Aç (.onode)',
+    saveLesson: 'Kaydet (.onote)',
+    openLesson: 'Aç (.onote)',
     classroomSend: 'Google Classroom',
     classroomQuickDesc: 'Ders notunu PDF olarak kaydet ve tarayıcıda Google Classroom aç:',
     classroomQuickBtn: 'PDF Kaydet & Classroom Aç',
@@ -413,9 +437,15 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
     cropInstruction: 'Tahtaya aktarmak istediğiniz alanı seçin (İptal: ESC)',
     updateReady: 'Güncelle',
     checkUpdates: 'Güncellemeleri denetle',
-    upToDateMsg: 'OpenNode zaten en güncel sürümde!',
-    updateConfirmPrompt: 'Yeni OpenNode sürümü şimdi yüklensin mi? (Mevcut ders otomatik kaydedilir; ~3 sn içinde yeniden başlar)',
+    upToDateMsg: 'OpenNote zaten en güncel sürümde!',
+    updateConfirmPrompt: 'Yeni OpenNote sürümü şimdi yüklensin mi? (Mevcut ders otomatik kaydedilir; ~3 sn içinde yeniden başlar)',
     updatingMsg: 'Güncelleme indiriliyor (~2.3 MB)...',
+    capturePageBtn: '+Sayfa',
+    capturePageSaved: 'Sayfa ders notuna eklendi!',
+    quickPdfBtn: 'PDF',
+    eraserPartial: 'Kısmi (Hassas)',
+    eraserWhole: 'Tam çizgi',
+    pdfPageRangePrompt: 'PDF {n} sayfa içeriyor. Açılacak sayfaları girin (örn: 1-10 veya 45-48):',
   },
 };
 

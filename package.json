@@ -1,9 +1,9 @@
 {
-  "name": "opennode",
-  "version": "0.7.0",
+  "name": "opennote",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
-  "description": "Ultra-lightweight interactive smartboard suite for classroom panels (Tauri v2 + Canvas)",
+  "description": "OpenNote — Ultra-lightweight interactive smartboard suite for classroom panels (Tauri v2 + Canvas)",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

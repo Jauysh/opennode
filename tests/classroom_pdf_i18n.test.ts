@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { EphemeralClassroomSession, createPkceVerifier } from '../src/classroom/session';
-import { exportDocumentToPdfBytes } from '../src/pdf/pdfService';
+import { exportDocumentToPdfBytes, parsePdfPageRange } from '../src/pdf/pdfService';
 import { BoardStore } from '../src/engine/store';
 import { TRANSLATIONS, t } from '../src/i18n/translations';
 import { GUIDE_CONTENT } from '../src/ui/guideModal';
@@ -77,6 +77,13 @@ describe('Vector Multi-Page PDF Export (Chalkboard & Print-Friendly modes)', () 
     const lightPdf = await exportDocumentToPdfBytes(store.doc, { printFriendlyWhite: true });
     expect(new TextDecoder().decode(lightPdf.slice(0, 5))).toBe('%PDF-');
     expect(lightPdf.byteLength).toBeGreaterThan(800);
+  });
+
+  it('parses textbook PDF page ranges accurately (e.g. 45-48, comma lists, clamping)', () => {
+    expect(parsePdfPageRange('45-48', 250)).toEqual([45, 46, 47, 48]);
+    expect(parsePdfPageRange('3, 1, 7-9', 20)).toEqual([1, 3, 7, 8, 9]);
+    expect(parsePdfPageRange('15-12', 14)).toEqual([12, 13, 14]);
+    expect(parsePdfPageRange('', 5)).toEqual([1, 2, 3, 4, 5]);
   });
 });
 

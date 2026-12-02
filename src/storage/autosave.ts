@@ -1,7 +1,8 @@
 import { BoardStore } from '../engine/store';
 import type { BoardDocument } from '../engine/types';
 
-const AUTOSAVE_KEY = 'opennode_autosave_v1';
+const AUTOSAVE_KEY = 'opennote_autosave_v1';
+const LEGACY_AUTOSAVE_KEY = 'opennode_autosave_v1';
 
 export function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -36,7 +37,7 @@ export async function loadCrashSafeAutosave(): Promise<BoardDocument | null> {
     }
   }
   try {
-    const raw = localStorage.getItem(AUTOSAVE_KEY);
+    const raw = localStorage.getItem(AUTOSAVE_KEY) || localStorage.getItem(LEGACY_AUTOSAVE_KEY);
     if (raw) return BoardStore.deserialize(raw).doc;
   } catch {
     // Ignore invalid JSON

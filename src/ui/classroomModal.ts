@@ -47,7 +47,7 @@ export function openClassroomModal(
 
   async function buildPdfBytes(): Promise<{ fileName: string; bytes: Uint8Array }> {
     const stamp = new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', '-');
-    const fileName = `OpenNode_${stamp}.pdf`;
+    const fileName = `OpenNote_${stamp}.pdf`;
     const bytes = await exportDocumentToPdfBytes(doc, { printFriendlyWhite });
     return { fileName, bytes };
   }

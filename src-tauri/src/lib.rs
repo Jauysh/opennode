@@ -3,14 +3,22 @@ use serde::Serialize;
 use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpListener;
+#[cfg(target_os = "windows")]
+use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Mutex;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, WindowEvent};
 
 struct OverlayRuntimeState {
     mode: Mutex<String>,
+}
+
+struct StagedUpdateState {
+    installer_path: Mutex<Option<PathBuf>>,
+    version: Mutex<Option<String>>,
+    applying: Mutex<bool>,
 }
 
 #[derive(Clone, Serialize)]
@@ -23,18 +31,121 @@ struct OverlayColorPayload {
     color: String,
 }
 
+#[derive(Clone, Serialize)]
+struct DockBoundsPayload {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
 #[derive(Serialize)]
 pub struct GoogleTokenResponse {
     pub access_token: String,
     pub email: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct UpdateCheckInfo {
     pub current_version: String,
     pub latest_version: String,
     pub download_url: Option<String>,
     pub release_url: String,
+    pub staged: bool,
+}
+
+fn parse_semver_tuple(v: &str) -> (u32, u32, u32) {
+    let clean = v.trim().trim_start_matches('v');
+    let core = clean.split('-').next().unwrap_or("");
+    let mut parts = core.split('.').map(|s| s.parse::<u32>().unwrap_or(0));
+    (
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+    )
+}
+
+fn is_newer_version(current: &str, candidate: &str) -> bool {
+    parse_semver_tuple(candidate) > parse_semver_tuple(current)
+}
+
+fn is_trusted_release_asset_url(url: &str) -> bool {
+    url.starts_with("https://github.com/Jauysh/opennote/releases/")
+        || url.starts_with("https://github.com/Jauysh/opennode/releases/")
+}
+
+/// Pin `main` window to exact primary monitor physical pixels `(x, y, width, height)`
+/// WITHOUT `maximized: true` and WITHOUT `SetWindowRgn`, eliminating DWM border/client shifts!
+fn pin_main_window_to_monitor(main_win: &tauri::WebviewWindow) {
+    let monitor = main_win
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| main_win.primary_monitor().ok().flatten());
+
+    if let Some(mon) = monitor {
+        let pos = mon.position();
+        let sz = mon.size();
+        let _ = main_win.set_position(PhysicalPosition::new(pos.x, pos.y));
+        let _ = main_win.set_size(PhysicalSize::new(sz.width, sz.height));
+
+        #[cfg(target_os = "windows")]
+        if let Ok(m_hwnd) = main_win.hwnd() {
+            use windows_sys::Win32::Foundation::HWND;
+            use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER};
+            let main_raw = m_hwnd.0 as HWND;
+            unsafe {
+                let _ = SetWindowPos(
+                    main_raw,
+                    std::ptr::null_mut(),
+                    pos.x,
+                    pos.y,
+                    sz.width as i32,
+                    sz.height as i32,
+                    SWP_NOZORDER | SWP_NOACTIVATE,
+                );
+            }
+        }
+    }
+}
+
+fn position_dock_initial(main_win: &tauri::WebviewWindow, dock_win: &tauri::WebviewWindow) {
+    let monitor = main_win
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| main_win.primary_monitor().ok().flatten());
+
+    if let Some(mon) = monitor {
+        let pos = mon.position();
+        let sz = mon.size();
+        if let Ok(dock_sz) = dock_win.outer_size() {
+            let x = pos.x + ((sz.width as i32 - dock_sz.width as i32) / 2).max(20);
+            let y = pos.y + (sz.height as i32 - dock_sz.height as i32 - 28).max(40);
+            let _ = dock_win.set_position(PhysicalPosition::new(x, y));
+        }
+    }
+}
+
+fn emit_dock_bounds(
+    app: &AppHandle,
+    main_win: &tauri::WebviewWindow,
+    dock_win: &tauri::WebviewWindow,
+) {
+    let scale = main_win.scale_factor().unwrap_or(1.0).max(0.5);
+    if let (Ok(m_pos), Ok(d_pos), Ok(d_sz)) = (
+        main_win.outer_position(),
+        dock_win.outer_position(),
+        dock_win.outer_size(),
+    ) {
+        let payload = DockBoundsPayload {
+            x: (d_pos.x - m_pos.x) as f64 / scale,
+            y: (d_pos.y - m_pos.y) as f64 / scale,
+            width: d_sz.width as f64 / scale,
+            height: d_sz.height as f64 / scale,
+        };
+        let _ = app.emit("dock-bounds-changed", payload);
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -76,53 +187,6 @@ fn configure_win32_dock_and_owner(
 }
 
 #[cfg(target_os = "windows")]
-fn update_win32_main_cutout_region(
-    main_win: &tauri::WebviewWindow,
-    dock_win: &tauri::WebviewWindow,
-    cutout_dock: bool,
-) {
-    use windows_sys::Win32::Foundation::{HWND, RECT};
-    use windows_sys::Win32::Graphics::Gdi::{
-        CombineRgn, CreateRectRgn, DeleteObject, SetWindowRgn, RGN_DIFF,
-    };
-    use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowRect;
-
-    if let (Ok(m_hwnd), Ok(d_hwnd)) = (main_win.hwnd(), dock_win.hwnd()) {
-        let main_raw = m_hwnd.0 as HWND;
-        let dock_raw = d_hwnd.0 as HWND;
-        unsafe {
-            if !cutout_dock {
-                let _ = SetWindowRgn(main_raw, std::ptr::null_mut(), 1);
-                return;
-            }
-            let mut m_rc: RECT = std::mem::zeroed();
-            let mut d_rc: RECT = std::mem::zeroed();
-            if GetWindowRect(main_raw, &mut m_rc) == 0 || GetWindowRect(dock_raw, &mut d_rc) == 0 {
-                return;
-            }
-
-            let mw = (m_rc.right - m_rc.left).max(1);
-            let mh = (m_rc.bottom - m_rc.top).max(1);
-            let pad = 6;
-            let hx1 = (d_rc.left - m_rc.left - pad).max(0);
-            let hy1 = (d_rc.top - m_rc.top - pad).max(0);
-            let hx2 = (d_rc.right - m_rc.left + pad).min(mw);
-            let hy2 = (d_rc.bottom - m_rc.top + pad).min(mh);
-
-            let full_rgn = CreateRectRgn(0, 0, mw, mh);
-            let hole_rgn = CreateRectRgn(hx1, hy1, hx2, hy2);
-            let dst_rgn = CreateRectRgn(0, 0, 0, 0);
-            CombineRgn(dst_rgn, full_rgn, hole_rgn, RGN_DIFF);
-
-            DeleteObject(full_rgn);
-            DeleteObject(hole_rgn);
-            // OS takes ownership of dst_rgn on SetWindowRgn
-            let _ = SetWindowRgn(main_raw, dst_rgn, 1);
-        }
-    }
-}
-
-#[cfg(target_os = "windows")]
 fn set_win32_exclude_from_capture(window: &tauri::WebviewWindow, exclude: bool) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE, WDA_NONE,
@@ -153,12 +217,14 @@ fn set_desktop_overlay_mode(
         *guard = mode.clone();
     }
 
+    // Keep main_win pinned at exact monitor physical coordinates in ALL modes (0px shift!)
+    pin_main_window_to_monitor(&main_win);
+
     match mode.as_str() {
         "board" => {
             let _ = dock_win.hide();
             #[cfg(target_os = "windows")]
             {
-                update_win32_main_cutout_region(&main_win, &dock_win, false);
                 set_win32_exclude_from_capture(&main_win, false);
             }
             let _ = main_win.set_always_on_top(false);
@@ -173,9 +239,9 @@ fn set_desktop_overlay_mode(
             let _ = dock_win.set_always_on_top(true);
             #[cfg(target_os = "windows")]
             {
-                update_win32_main_cutout_region(&main_win, &dock_win, false);
                 configure_win32_dock_and_owner(&main_win, &dock_win);
             }
+            emit_dock_bounds(&app, &main_win, &dock_win);
         }
         "pen" | "eraser" | "crop" => {
             let _ = main_win.set_always_on_top(true);
@@ -185,8 +251,8 @@ fn set_desktop_overlay_mode(
             #[cfg(target_os = "windows")]
             {
                 configure_win32_dock_and_owner(&main_win, &dock_win);
-                update_win32_main_cutout_region(&main_win, &dock_win, true);
             }
+            emit_dock_bounds(&app, &main_win, &dock_win);
         }
         _ => return Err(format!("Unsupported overlay mode: {mode}")),
     }
@@ -282,7 +348,7 @@ fn capture_region_png_bytes(x: i32, y: i32, w: i32, h: i32) -> Result<Vec<u8>, S
 
 #[cfg(not(target_os = "windows"))]
 fn capture_region_png_bytes(x: i32, y: i32, w: i32, h: i32) -> Result<Vec<u8>, String> {
-    let tmp = std::env::temp_dir().join(format!("opennode_crop_{}.png", std::process::id()));
+    let tmp = std::env::temp_dir().join(format!("opennote_crop_{}.png", std::process::id()));
     let rect_arg = format!("{},{},{},{}", x.max(0), y.max(0), w.max(2), h.max(2));
     let status = Command::new("screencapture")
         .args(["-x", "-R", &rect_arg, tmp.to_string_lossy().as_ref()])
@@ -330,12 +396,18 @@ fn capture_screen_region(
     }
 
     #[cfg(target_os = "windows")]
-    let (px, py, pw, ph) = (
-        (x * scale_factor).round() as i32,
-        (y * scale_factor).round() as i32,
-        (width * scale_factor).round() as i32,
-        (height * scale_factor).round() as i32,
-    );
+    let (px, py, pw, ph) = {
+        let base_pos = main_win
+            .as_ref()
+            .and_then(|mw| mw.outer_position().ok())
+            .unwrap_or(PhysicalPosition::new(0, 0));
+        (
+            base_pos.x + (x * scale_factor).round() as i32,
+            base_pos.y + (y * scale_factor).round() as i32,
+            (width * scale_factor).round() as i32,
+            (height * scale_factor).round() as i32,
+        )
+    };
 
     #[cfg(not(target_os = "windows"))]
     let _ = scale_factor;
@@ -355,8 +427,13 @@ fn capture_screen_region(
     }
 
     #[cfg(not(target_os = "windows"))]
-    if let Some(ref mw) = main_win {
-        let _ = mw.show();
+    {
+        if let Some(ref mw) = main_win {
+            let _ = mw.show();
+        }
+        if let Some(ref dw) = dock_win {
+            let _ = dw.show();
+        }
     }
 
     let png_bytes = capture_res?;
@@ -364,20 +441,96 @@ fn capture_screen_region(
 }
 
 #[tauri::command]
-fn check_app_update() -> Result<UpdateCheckInfo, String> {
+fn capture_full_screen(app: AppHandle) -> Result<String, String> {
+    let main_win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "main window not found".to_string())?;
+    let dock_win = app.get_webview_window("dock");
+
+    let monitor = main_win
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| main_win.primary_monitor().ok().flatten());
+
+    let (mx, my, mw, mh) = if let Some(mon) = monitor {
+        let p = mon.position();
+        let s = mon.size();
+        (p.x, p.y, s.width as i32, s.height as i32)
+    } else {
+        (0, 0, 1920, 1080)
+    };
+
+    #[cfg(target_os = "windows")]
+    {
+        set_win32_exclude_from_capture(&main_win, true);
+        if let Some(ref dw) = dock_win {
+            configure_win32_dock_and_owner(&main_win, dw);
+        }
+        // Allow DWM 1 frame (~18ms) to apply WDA_EXCLUDEFROMCAPTURE cleanly before BitBlt
+        std::thread::sleep(Duration::from_millis(18));
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = main_win.hide();
+        if let Some(ref dw) = dock_win {
+            let _ = dw.hide();
+        }
+        std::thread::sleep(Duration::from_millis(60));
+    }
+
+    let capture_res = capture_region_png_bytes(mx, my, mw, mh);
+
+    #[cfg(target_os = "windows")]
+    set_win32_exclude_from_capture(&main_win, false);
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = main_win.show();
+        if let Some(ref dw) = dock_win {
+            let _ = dw.show();
+        }
+    }
+
+    let png_bytes = capture_res?;
+    Ok(format!("data:image/png;base64,{}", BASE64.encode(png_bytes)))
+}
+
+fn fetch_latest_release_info() -> Result<UpdateCheckInfo, String> {
     let current_version = env!("CARGO_PKG_VERSION").to_string();
     let agent = ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(6))
         .build();
 
-    let rel: serde_json::Value = agent
-        .get("https://api.github.com/repos/Jauysh/opennode/releases/latest")
-        .set("User-Agent", "OpenNode-Desktop-Updater")
-        .set("Accept", "application/vnd.github+json")
-        .call()
-        .map_err(|e| format!("Update check skipped: {e}"))?
-        .into_json()
-        .map_err(|e| e.to_string())?;
+    let endpoints = [
+        "https://api.github.com/repos/Jauysh/opennote/releases/latest",
+        "https://api.github.com/repos/Jauysh/opennode/releases/latest",
+    ];
+
+    let mut last_err = String::from("Release endpoint unreachable");
+    let mut rel_opt: Option<serde_json::Value> = None;
+
+    for ep in endpoints {
+        match agent
+            .get(ep)
+            .set("User-Agent", "OpenNote-Desktop-Updater")
+            .set("Accept", "application/vnd.github+json")
+            .call()
+        {
+            Ok(resp) => {
+                if let Ok(json) = resp.into_json::<serde_json::Value>() {
+                    rel_opt = Some(json);
+                    break;
+                }
+            }
+            Err(e) => {
+                last_err = format!("Update check skipped: {e}");
+            }
+        }
+    }
+
+    let rel = rel_opt.ok_or(last_err)?;
 
     let latest_version = rel["tag_name"]
         .as_str()
@@ -394,10 +547,13 @@ fn check_app_update() -> Result<UpdateCheckInfo, String> {
     if let Some(assets) = rel["assets"].as_array() {
         for a in assets {
             let name = a["name"].as_str().unwrap_or("");
-            if name == "OpenNode-x64-setup.exe" || name.ends_with("x64-setup.exe") {
+            if name == "OpenNote-x64-setup.exe"
+                || name == "OpenNode-x64-setup.exe"
+                || name.ends_with("x64-setup.exe")
+            {
                 if let Some(u) = a["browser_download_url"].as_str() {
                     download_url = Some(u.to_string());
-                    if name == "OpenNode-x64-setup.exe" {
+                    if name == "OpenNote-x64-setup.exe" {
                         break;
                     }
                 }
@@ -410,13 +566,25 @@ fn check_app_update() -> Result<UpdateCheckInfo, String> {
         latest_version,
         download_url,
         release_url,
+        staged: false,
     })
 }
 
-#[tauri::command]
-fn install_app_update(app: AppHandle, download_url: String) -> Result<(), String> {
-    if !download_url.starts_with("https://github.com/Jauysh/opennode/releases/") {
+fn download_and_verify_installer(download_url: &str, version_tag: &str) -> Result<PathBuf, String> {
+    if !is_trusted_release_asset_url(download_url) {
         return Err("Untrusted update origin".into());
+    }
+
+    let safe_ver: String = version_tag
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '-')
+        .collect();
+    let final_path = std::env::temp_dir().join(format!("OpenNote-staged-{safe_ver}-setup.exe"));
+
+    if let Ok(existing) = fs::read(&final_path) {
+        if existing.len() >= 400_000 && existing[0] == b'M' && existing[1] == b'Z' {
+            return Ok(final_path);
+        }
     }
 
     let agent = ureq::AgentBuilder::new()
@@ -424,8 +592,8 @@ fn install_app_update(app: AppHandle, download_url: String) -> Result<(), String
         .build();
 
     let resp = agent
-        .get(&download_url)
-        .set("User-Agent", "OpenNode-Desktop-Updater")
+        .get(download_url)
+        .set("User-Agent", "OpenNote-Desktop-Updater")
         .call()
         .map_err(|e| format!("Download failed: {e}"))?;
 
@@ -440,37 +608,129 @@ fn install_app_update(app: AppHandle, download_url: String) -> Result<(), String
         return Err("Invalid installer binary received".into());
     }
 
-    let installer_path = std::env::temp_dir().join("OpenNode-update-setup.exe");
-    fs::write(&installer_path, &bytes).map_err(|e| e.to_string())?;
+    let part_path = final_path.with_extension("part");
+    fs::write(&part_path, &bytes).map_err(|e| e.to_string())?;
+    fs::rename(&part_path, &final_path).map_err(|e| e.to_string())?;
+    Ok(final_path)
+}
+
+#[cfg(target_os = "windows")]
+fn spawn_windows_silent_installer(installer_path: &Path, relaunch_after: bool) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+    let script_path = std::env::temp_dir().join("opennote_apply_update.cmd");
+    let target_exe = PathBuf::from(r"C:\Program Files\OpenNote\OpenNote.exe");
+    let relaunch_line = if relaunch_after {
+        format!("if exist \"{}\" start \"\" \"{}\"\r\n", target_exe.to_string_lossy(), target_exe.to_string_lossy())
+    } else {
+        String::new()
+    };
+
+    let script = format!(
+        "@echo off\r\ntimeout /t 1 /nobreak >nul\r\nstart /wait \"\" \"{}\" /S\r\nif exist \"C:\\Program Files\\OpenNode\\uninstall.exe\" start /wait \"\" \"C:\\Program Files\\OpenNode\\uninstall.exe\" /S\r\nif exist \"C:\\Users\\Public\\Desktop\\OpenNode.lnk\" del /f /q \"C:\\Users\\Public\\Desktop\\OpenNode.lnk\" >nul 2>&1\r\ndel /f /q \"{}\" >nul 2>&1\r\n{}del /f /q \"%~f0\" >nul 2>&1\r\n",
+        installer_path.to_string_lossy(),
+        installer_path.to_string_lossy(),
+        relaunch_line,
+    );
+    fs::write(&script_path, script.as_bytes()).map_err(|e| e.to_string())?;
+
+    Command::new("cmd.exe")
+        .args(["/C", script_path.to_string_lossy().as_ref()])
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .map_err(|e| e.to_string())?;
+
+    Ok(())
+}
+
+#[tauri::command]
+fn check_app_update(staged: State<'_, StagedUpdateState>) -> Result<UpdateCheckInfo, String> {
+    let mut info = fetch_latest_release_info()?;
+    if let Ok(guard) = staged.installer_path.lock() {
+        info.staged = guard.is_some();
+    }
+    Ok(info)
+}
+
+#[tauri::command]
+fn stage_app_update(staged: State<'_, StagedUpdateState>) -> Result<UpdateCheckInfo, String> {
+    let mut info = fetch_latest_release_info()?;
+    if is_newer_version(&info.current_version, &info.latest_version) {
+        if let Some(ref url) = info.download_url {
+            let path = download_and_verify_installer(url, &info.latest_version)?;
+            if let Ok(mut p_guard) = staged.installer_path.lock() {
+                *p_guard = Some(path);
+            }
+            if let Ok(mut v_guard) = staged.version.lock() {
+                *v_guard = Some(info.latest_version.clone());
+            }
+            info.staged = true;
+        }
+    }
+    Ok(info)
+}
+
+#[tauri::command]
+fn apply_staged_update(
+    app: AppHandle,
+    staged: State<'_, StagedUpdateState>,
+    relaunch: bool,
+) -> Result<bool, String> {
+    let maybe_path = staged
+        .installer_path
+        .lock()
+        .ok()
+        .and_then(|g| g.clone());
+
+    let Some(path) = maybe_path else {
+        return Ok(false);
+    };
+    if !path.exists() {
+        return Ok(false);
+    }
+
+    if let Ok(mut app_flag) = staged.applying.lock() {
+        if *app_flag {
+            return Ok(true);
+        }
+        *app_flag = true;
+    }
 
     #[cfg(target_os = "windows")]
     {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x08000000;
-
-        let script_path = std::env::temp_dir().join("opennode_apply_update.cmd");
-        let current_exe = std::env::current_exe()
-            .unwrap_or_else(|_| PathBuf::from(r"C:\Program Files\OpenNode\OpenNode.exe"));
-        let script = format!(
-            "@echo off\r\ntimeout /t 1 /nobreak >nul\r\nstart /wait \"\" \"{}\" /S\r\ndel /f /q \"{}\" >nul 2>&1\r\nstart \"\" \"{}\"\r\ndel /f /q \"%~f0\" >nul 2>&1\r\n",
-            installer_path.to_string_lossy(),
-            installer_path.to_string_lossy(),
-            current_exe.to_string_lossy(),
-        );
-        fs::write(&script_path, script.as_bytes()).map_err(|e| e.to_string())?;
-
-        Command::new("cmd.exe")
-            .args(["/C", script_path.to_string_lossy().as_ref()])
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn()
-            .map_err(|e| e.to_string())?;
-
+        spawn_windows_silent_installer(&path, relaunch)?;
         app.exit(0);
     }
 
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = app;
+        let _ = (app, relaunch);
+    }
+
+    Ok(true)
+}
+
+#[tauri::command]
+fn install_app_update(
+    app: AppHandle,
+    staged: State<'_, StagedUpdateState>,
+    download_url: String,
+) -> Result<(), String> {
+    let path = download_and_verify_installer(&download_url, "manual")?;
+    if let Ok(mut app_flag) = staged.applying.lock() {
+        *app_flag = true;
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        spawn_windows_silent_installer(&path, true)?;
+        app.exit(0);
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (app, path);
         open_url_in_browser("https://github.com/Jauysh/opennode/releases/latest");
     }
 
@@ -483,7 +743,7 @@ fn autosave_file_path(app: &AppHandle) -> Result<PathBuf, String> {
         .app_local_data_dir()
         .map_err(|e| e.to_string())?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    Ok(dir.join("autosave.onode"))
+    Ok(dir.join("autosave.onote"))
 }
 
 #[tauri::command]
@@ -498,11 +758,20 @@ fn save_autosave(app: AppHandle, payload: String) -> Result<(), String> {
 #[tauri::command]
 fn load_autosave(app: AppHandle) -> Result<Option<String>, String> {
     let path = autosave_file_path(&app)?;
-    if !path.exists() {
-        return Ok(None);
+    if path.exists() {
+        let content = fs::read_to_string(path).map_err(|e| e.to_string())?;
+        return Ok(Some(content));
     }
-    let content = fs::read_to_string(path).map_err(|e| e.to_string())?;
-    Ok(Some(content))
+    // Seamless migration fallback from OpenNode v0.7.0 autosave
+    if let Some(parent) = path.parent().and_then(|p| p.parent()) {
+        let legacy = parent.join("app.opennode.desktop").join("autosave.onode");
+        if legacy.exists() {
+            if let Ok(content) = fs::read_to_string(legacy) {
+                return Ok(Some(content));
+            }
+        }
+    }
+    Ok(None)
 }
 
 fn open_url_in_browser(url: &str) {
@@ -538,7 +807,7 @@ fn save_pdf_and_open_classroom(
                 .path()
                 .desktop_dir()
                 .unwrap_or_else(|_| std::env::temp_dir());
-            desktop.join("OpenNode Lessons")
+            desktop.join("OpenNote Lessons")
         }
     };
     fs::create_dir_all(&target_dir).map_err(|e| e.to_string())?;
@@ -607,7 +876,7 @@ fn google_oauth_pkce_login(
         })
         .ok_or_else(|| "Authorization code not received".to_string())?;
 
-    let html = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<html><body style='background:#001d3d;color:#ffd600;font-family:sans-serif;text-align:center;padding-top:80px;'><h2>✓ OpenNode Connected</h2><p>You can return to the smartboard now.</p><script>window.close();</script></body></html>";
+    let html = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<html><body style='background:#001d3d;color:#ffd600;font-family:sans-serif;text-align:center;padding-top:80px;'><h2>✓ OpenNote Connected</h2><p>You can return to the smartboard now.</p><script>window.close();</script></body></html>";
     let _ = stream.write_all(html.as_bytes());
 
     let token_resp: serde_json::Value = ureq::post("https://oauth2.googleapis.com/token")
@@ -646,25 +915,52 @@ pub fn run() {
         .manage(OverlayRuntimeState {
             mode: Mutex::new("board".to_string()),
         })
+        .manage(StagedUpdateState {
+            installer_path: Mutex::new(None),
+            version: Mutex::new(None),
+            applying: Mutex::new(false),
+        })
+        .setup(|app| {
+            if let Some(mw) = app.get_webview_window("main") {
+                pin_main_window_to_monitor(&mw);
+                if let Some(dw) = app.get_webview_window("dock") {
+                    position_dock_initial(&mw, &dw);
+                }
+            }
+            Ok(())
+        })
         .on_window_event(|window, event| {
-            #[cfg(not(target_os = "windows"))]
-            let _ = (window, event);
-
-            #[cfg(target_os = "windows")]
             if window.label() == "dock" {
                 if let WindowEvent::Moved(_) | WindowEvent::Resized(_) = event {
                     let app = window.app_handle();
-                    let state = app.state::<OverlayRuntimeState>();
-                    let active_mode = state
-                        .mode
-                        .lock()
-                        .map(|m| m.clone())
-                        .unwrap_or_else(|_| "board".to_string());
-                    let cutout = matches!(active_mode.as_str(), "pen" | "eraser" | "crop");
                     if let (Some(mw), Some(dw)) =
                         (app.get_webview_window("main"), app.get_webview_window("dock"))
                     {
-                        update_win32_main_cutout_region(&mw, &dw, cutout);
+                        emit_dock_bounds(app, &mw, &dw);
+                    }
+                }
+            } else if window.label() == "main" {
+                if let WindowEvent::CloseRequested { .. } = event {
+                    let app = window.app_handle();
+                    let staged = app.state::<StagedUpdateState>();
+                    let already_applying = staged
+                        .applying
+                        .lock()
+                        .map(|g| *g)
+                        .unwrap_or(false);
+                    if !already_applying {
+                        if let Some(path) = staged.installer_path.lock().ok().and_then(|g| g.clone())
+                        {
+                            if path.exists() {
+                                if let Ok(mut g) = staged.applying.lock() {
+                                    *g = true;
+                                }
+                                #[cfg(target_os = "windows")]
+                                {
+                                    let _ = spawn_windows_silent_installer(&path, false);
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -673,7 +969,10 @@ pub fn run() {
             set_desktop_overlay_mode,
             set_overlay_pen_color,
             capture_screen_region,
+            capture_full_screen,
             check_app_update,
+            stage_app_update,
+            apply_staged_update,
             install_app_update,
             save_autosave,
             load_autosave,
@@ -681,5 +980,5 @@ pub fn run() {
             google_oauth_pkce_login,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running OpenNode application");
+        .expect("error while running OpenNote application");
 }

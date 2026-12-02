@@ -29,8 +29,8 @@ interface GuideLocaleContent {
 
 export const GUIDE_CONTENT: Record<LanguageCode, GuideLocaleContent> = {
   ro: {
-    headerTitle: 'Ghidul Profesorului — OpenNode Smartboard',
-    headerSub: 'OpenNode • Manual rapid interactiv (Free Personal / Commercial Fleet)',
+    headerTitle: 'Ghidul Profesorului — OpenNote Smartboard',
+    headerSub: 'OpenNote • Manual rapid interactiv (Free Personal / Commercial Fleet)',
     printBtn: '🖨️ Ghid A4 (Imprimare)',
     footerSupport: 'github.com/Jauysh/opennode • Lecțiile se salvează automat la fiecare linie.',
     tabs: {
@@ -119,8 +119,8 @@ export const GUIDE_CONTENT: Record<LanguageCode, GuideLocaleContent> = {
     },
   },
   ru: {
-    headerTitle: 'Руководство учителя — OpenNode Smartboard',
-    headerSub: 'OpenNode • Быстрая интерактивная инструкция (Free Personal / Commercial)',
+    headerTitle: 'Руководство учителя — OpenNote Smartboard',
+    headerSub: 'OpenNote • Быстрая интерактивная инструкция (Free Personal / Commercial)',
     printBtn: '🖨️ Памятка A4 (Печать)',
     footerSupport: 'github.com/Jauysh/opennode • Автосохранение работает после каждого штриха.',
     tabs: {
@@ -209,8 +209,8 @@ export const GUIDE_CONTENT: Record<LanguageCode, GuideLocaleContent> = {
     },
   },
   en: {
-    headerTitle: 'Teacher Quick Guide — OpenNode Smartboard',
-    headerSub: 'OpenNode • Interactive Classroom Manual (Free Personal / Commercial)',
+    headerTitle: 'Teacher Quick Guide — OpenNote Smartboard',
+    headerSub: 'OpenNote • Interactive Classroom Manual (Free Personal / Commercial)',
     printBtn: '🖨️ Printable A4 Sheet',
     footerSupport: 'github.com/Jauysh/opennode • Crash-safe autosave runs after every stroke.',
     tabs: {
@@ -241,7 +241,7 @@ export const GUIDE_CONTENT: Record<LanguageCode, GuideLocaleContent> = {
         {
           badge: 'Step 1 • Desktop',
           title: 'Float above PowerPoint & Chrome',
-          desc: 'Tap “Desktop” on the bottom-left. OpenNode shrinks into a floating toolbar pill on top of slides, browsers, or videos.',
+          desc: 'Tap “Desktop” on the bottom-left. OpenNote shrinks into a floating toolbar pill on top of slides, browsers, or videos.',
         },
         {
           badge: 'Step 2 • Cursor ↔ Pen',
@@ -299,8 +299,8 @@ export const GUIDE_CONTENT: Record<LanguageCode, GuideLocaleContent> = {
     },
   },
   tr: {
-    headerTitle: 'Öğretmen Kullanım Rehberi — OpenNode',
-    headerSub: 'OpenNode • Hızlı Etkileşimli Kılavuz (Bireysel Ücretsiz / Kurumsal Lisans)',
+    headerTitle: 'Öğretmen Kullanım Rehberi — OpenNote',
+    headerSub: 'OpenNote • Hızlı Etkileşimli Kılavuz (Bireysel Ücretsiz / Kurumsal Lisans)',
     printBtn: '🖨️ A4 Yazdırılabilir Rehber',
     footerSupport: 'github.com/Jauysh/opennode • Her çizgiden sonra otomatik kayıt yapılır.',
     tabs: {
@@ -420,7 +420,7 @@ export function openTeacherGuideModal(
       <div class="guide-modal-card">
         <div class="guide-hero-header">
           <div style="display:flex;align-items:center;gap:14px;">
-            <img src="/opennode-mark.svg" alt="OpenNode" style="width:50px;height:50px;border-radius:14px;" />
+            <img src="/opennote-mark.svg" alt="OpenNote" style="width:50px;height:50px;border-radius:14px;" />
             <div>
               <div style="font-size:11px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;color:#ffd600;">
                 ${content.headerSub}

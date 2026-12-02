@@ -685,12 +685,58 @@ body,
 .floating-pill-dock {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   padding: 6px 10px;
   background: linear-gradient(180deg, rgba(0, 43, 91, 0.96) 0%, rgba(0, 27, 58, 0.98) 100%);
   border: 1.5px solid rgba(255, 214, 0, 0.42);
   border-radius: 20px;
   box-shadow: 0 10px 28px rgba(0, 15, 36, 0.65);
+}
+
+.inline-color-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 4px;
+}
+
+.quick-color-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.42);
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+
+.quick-color-dot:active {
+  transform: scale(0.9);
+}
+
+.quick-color-dot.selected {
+  transform: scale(1.18);
+  border-color: var(--on-gold);
+  box-shadow: 0 0 0 2.5px rgba(255, 214, 0, 0.42);
+}
+
+.dock-badge-pill {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--on-gold);
+  color: var(--on-navy-deep);
+  font-size: 10.5px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
 }
 
 .drag-grip {

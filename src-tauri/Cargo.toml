@@ -1,14 +1,14 @@
 [package]
-name = "opennode"
-version = "0.7.0"
-description = "OpenNode — Ultra-lightweight Interactive Smartboard Suite"
+name = "opennote"
+version = "0.8.0"
+description = "OpenNote — Ultra-lightweight Interactive Smartboard Suite"
 authors = ["Jauysh <https://github.com/Jauysh>"]
 license-file = "../LICENSE.md"
 repository = "https://github.com/Jauysh/opennode"
 edition = "2021"
 
 [lib]
-name = "opennode_lib"
+name = "opennote_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

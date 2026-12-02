@@ -70,8 +70,8 @@ export async function exportDocumentToPdfBytes(
 ): Promise<Uint8Array> {
   const { PDFDocument: PdfDoc, StandardFonts, rgb } = await import('pdf-lib');
   const pdf = await PdfDoc.create();
-  pdf.setTitle(doc.title || 'OpenNode Lesson');
-  pdf.setCreator('OpenNode Smartboard');
+  pdf.setTitle(doc.title || 'OpenNote Lesson');
+  pdf.setCreator('OpenNote Smartboard');
   const font = await pdf.embedFont(StandardFonts.HelveticaBold);
 
   const W = options.pageWidth ?? 1920;
@@ -335,11 +335,63 @@ async function renderPageElementsToPdf(
   }
 }
 
+export function parsePdfPageRange(rangeInput: string, totalPages: number, maxLimit = 80): number[] {
+  if (totalPages <= 0) return [];
+  const trimmed = rangeInput.trim().toLowerCase();
+  if (!trimmed || trimmed === 'all' || trimmed === '*') {
+    const cap = Math.min(totalPages, maxLimit);
+    return Array.from({ length: cap }, (_, i) => i + 1);
+  }
+
+  const picked = new Set<number>();
+  for (const part of trimmed.split(/[,;]+/)) {
+    const tok = part.trim();
+    if (!tok) continue;
+    const dash = tok.match(/^(\d+)\s*[-–]\s*(\d+)$/);
+    if (dash) {
+      let a = parseInt(dash[1], 10);
+      let b = parseInt(dash[2], 10);
+      if (a > b) [a, b] = [b, a];
+      const start = Math.max(1, a);
+      const end = Math.min(totalPages, b);
+      for (let p = start; p <= end && picked.size < maxLimit; p++) {
+        picked.add(p);
+      }
+    } else if (/^\d+$/.test(tok)) {
+      const p = parseInt(tok, 10);
+      if (p >= 1 && p <= totalPages && picked.size < maxLimit) {
+        picked.add(p);
+      }
+    }
+  }
+
+  if (picked.size === 0) {
+    const cap = Math.min(totalPages, maxLimit);
+    return Array.from({ length: cap }, (_, i) => i + 1);
+  }
+  return [...picked].sort((a, b) => a - b);
+}
+
+export async function getPdfPageCount(pdfBytes: ArrayBuffer): Promise<number> {
+  const pdfjs = await import('pdfjs-dist');
+  if (!pdfjs.GlobalWorkerOptions.workerSrc) {
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL(
+      'pdfjs-dist/build/pdf.worker.min.mjs',
+      import.meta.url,
+    ).toString();
+  }
+  // Pass a copy of bytes so ArrayBuffer is never detached for subsequent import!
+  const copy = pdfBytes.slice(0);
+  const doc = await pdfjs.getDocument({ data: copy }).promise;
+  return doc.numPages;
+}
+
 export async function importPdfPagesAsImages(
   pdfBytes: ArrayBuffer,
   canvasWidth = 1920,
   canvasHeight = 1080,
   maxPages = 40,
+  specificPages?: number[],
 ): Promise<ImageElement[]> {
   const pdfjs = await import('pdfjs-dist');
   if (!pdfjs.GlobalWorkerOptions.workerSrc) {
@@ -349,12 +401,15 @@ export async function importPdfPagesAsImages(
     ).toString();
   }
 
-  const loadingTask = pdfjs.getDocument({ data: pdfBytes });
+  const loadingTask = pdfjs.getDocument({ data: pdfBytes.slice(0) });
   const pdfDoc = await loadingTask.promise;
-  const count = Math.min(pdfDoc.numPages, maxPages);
+  const pageList =
+    specificPages && specificPages.length > 0
+      ? specificPages.filter((p) => p >= 1 && p <= pdfDoc.numPages).slice(0, maxPages)
+      : Array.from({ length: Math.min(pdfDoc.numPages, maxPages) }, (_, i) => i + 1);
   const elements: ImageElement[] = [];
 
-  for (let pageNum = 1; pageNum <= count; pageNum++) {
+  for (const pageNum of pageList) {
     const page = await pdfDoc.getPage(pageNum);
     const baseVp = page.getViewport({ scale: 1 });
     const fitScale = Math.min(
