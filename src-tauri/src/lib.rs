@@ -421,6 +421,7 @@ fn capture_region_png_bytes(x: i32, y: i32, w: i32, h: i32) -> Result<Vec<u8>, S
             let mut encoder = png::Encoder::new(&mut png_out, width as u32, height as u32);
             encoder.set_color(png::ColorType::Rgba);
             encoder.set_depth(png::BitDepth::Eight);
+            encoder.set_compression(png::Compression::Fast);
             let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
             writer.write_image_data(&bgra).map_err(|e| e.to_string())?;
         }
@@ -445,7 +446,7 @@ fn capture_region_png_bytes(x: i32, y: i32, w: i32, h: i32) -> Result<Vec<u8>, S
 }
 
 #[tauri::command]
-fn capture_screen_region(
+async fn capture_screen_region(
     app: AppHandle,
     x: f64,
     y: f64,
@@ -501,7 +502,11 @@ fn capture_screen_region(
         height.round() as i32,
     );
 
-    let capture_res = capture_region_png_bytes(px, py, pw, ph);
+    let capture_res = tauri::async_runtime::spawn_blocking(move || {
+        capture_region_png_bytes(px, py, pw, ph)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
 
     #[cfg(target_os = "windows")]
     if let Some(ref mw) = main_win {
@@ -519,11 +524,14 @@ fn capture_screen_region(
     }
 
     let png_bytes = capture_res?;
-    Ok(format!("data:image/png;base64,{}", BASE64.encode(png_bytes)))
+    let encoded = tauri::async_runtime::spawn_blocking(move || BASE64.encode(png_bytes))
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(format!("data:image/png;base64,{encoded}"))
 }
 
 #[tauri::command]
-fn capture_full_screen(app: AppHandle) -> Result<String, String> {
+async fn capture_full_screen(app: AppHandle) -> Result<String, String> {
     let main_win = app
         .get_webview_window("main")
         .ok_or_else(|| "main window not found".to_string())?;
@@ -549,7 +557,6 @@ fn capture_full_screen(app: AppHandle) -> Result<String, String> {
         if let Some(ref dw) = dock_win {
             configure_win32_dock_and_owner(&main_win, dw);
         }
-        // Allow DWM 1 frame (~18ms) to apply WDA_EXCLUDEFROMCAPTURE cleanly before BitBlt
         std::thread::sleep(Duration::from_millis(18));
     }
 
@@ -562,7 +569,11 @@ fn capture_full_screen(app: AppHandle) -> Result<String, String> {
         std::thread::sleep(Duration::from_millis(60));
     }
 
-    let capture_res = capture_region_png_bytes(mx, my, mw, mh);
+    let capture_res = tauri::async_runtime::spawn_blocking(move || {
+        capture_region_png_bytes(mx, my, mw, mh)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
 
     #[cfg(target_os = "windows")]
     set_win32_exclude_from_capture(&main_win, false);
@@ -576,7 +587,10 @@ fn capture_full_screen(app: AppHandle) -> Result<String, String> {
     }
 
     let png_bytes = capture_res?;
-    Ok(format!("data:image/png;base64,{}", BASE64.encode(png_bytes)))
+    let encoded = tauri::async_runtime::spawn_blocking(move || BASE64.encode(png_bytes))
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(format!("data:image/png;base64,{encoded}"))
 }
 
 fn fetch_latest_release_info() -> Result<UpdateCheckInfo, String> {
@@ -727,8 +741,10 @@ fn spawn_windows_silent_installer(installer_path: &Path, relaunch_after: bool) -
 }
 
 #[tauri::command]
-fn check_app_update(staged: State<'_, StagedUpdateState>) -> Result<UpdateCheckInfo, String> {
-    let mut info = fetch_latest_release_info()?;
+async fn check_app_update(staged: State<'_, StagedUpdateState>) -> Result<UpdateCheckInfo, String> {
+    let mut info = tauri::async_runtime::spawn_blocking(fetch_latest_release_info)
+        .await
+        .map_err(|e| e.to_string())??;
     if let Ok(guard) = staged.installer_path.lock() {
         info.staged = guard.is_some();
     }
@@ -736,11 +752,18 @@ fn check_app_update(staged: State<'_, StagedUpdateState>) -> Result<UpdateCheckI
 }
 
 #[tauri::command]
-fn stage_app_update(staged: State<'_, StagedUpdateState>) -> Result<UpdateCheckInfo, String> {
-    let mut info = fetch_latest_release_info()?;
+async fn stage_app_update(staged: State<'_, StagedUpdateState>) -> Result<UpdateCheckInfo, String> {
+    let mut info = tauri::async_runtime::spawn_blocking(fetch_latest_release_info)
+        .await
+        .map_err(|e| e.to_string())??;
     if is_newer_version(&info.current_version, &info.latest_version) {
-        if let Some(ref url) = info.download_url {
-            let path = download_and_verify_installer(url, &info.latest_version)?;
+        if let Some(url) = info.download_url.clone() {
+            let ver = info.latest_version.clone();
+            let path = tauri::async_runtime::spawn_blocking(move || {
+                download_and_verify_installer(&url, &ver)
+            })
+            .await
+            .map_err(|e| e.to_string())??;
             if let Ok(mut p_guard) = staged.installer_path.lock() {
                 *p_guard = Some(path);
             }
@@ -794,12 +817,16 @@ fn apply_staged_update(
 }
 
 #[tauri::command]
-fn install_app_update(
+async fn install_app_update(
     app: AppHandle,
     staged: State<'_, StagedUpdateState>,
     download_url: String,
 ) -> Result<(), String> {
-    let path = download_and_verify_installer(&download_url, "manual")?;
+    let path = tauri::async_runtime::spawn_blocking(move || {
+        download_and_verify_installer(&download_url, "manual")
+    })
+    .await
+    .map_err(|e| e.to_string())??;
     if let Ok(mut app_flag) = staged.applying.lock() {
         *app_flag = true;
     }
@@ -813,7 +840,7 @@ fn install_app_update(
     #[cfg(not(target_os = "windows"))]
     {
         let _ = (app, path);
-        open_url_in_browser("https://github.com/Jauysh/opennode/releases/latest");
+        open_url_in_browser("https://github.com/Jauysh/opennote/releases/latest");
     }
 
     Ok(())
@@ -829,31 +856,38 @@ fn autosave_file_path(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 #[tauri::command]
-fn save_autosave(app: AppHandle, payload: String) -> Result<(), String> {
+async fn save_autosave(app: AppHandle, payload: String) -> Result<(), String> {
     let final_path = autosave_file_path(&app)?;
-    let tmp_path = final_path.with_extension("tmp");
-    fs::write(&tmp_path, payload.as_bytes()).map_err(|e| e.to_string())?;
-    fs::rename(&tmp_path, &final_path).map_err(|e| e.to_string())?;
-    Ok(())
+    tauri::async_runtime::spawn_blocking(move || {
+        let tmp_path = final_path.with_extension("tmp");
+        fs::write(&tmp_path, payload.as_bytes()).map_err(|e| e.to_string())?;
+        fs::rename(&tmp_path, &final_path).map_err(|e| e.to_string())?;
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn load_autosave(app: AppHandle) -> Result<Option<String>, String> {
+async fn load_autosave(app: AppHandle) -> Result<Option<String>, String> {
     let path = autosave_file_path(&app)?;
-    if path.exists() {
-        let content = fs::read_to_string(path).map_err(|e| e.to_string())?;
-        return Ok(Some(content));
-    }
-    // Seamless migration fallback from OpenNode v0.7.0 autosave
-    if let Some(parent) = path.parent().and_then(|p| p.parent()) {
-        let legacy = parent.join("app.opennode.desktop").join("autosave.onode");
-        if legacy.exists() {
-            if let Ok(content) = fs::read_to_string(legacy) {
-                return Ok(Some(content));
+    tauri::async_runtime::spawn_blocking(move || {
+        if path.exists() {
+            let content = fs::read_to_string(path).map_err(|e| e.to_string())?;
+            return Ok(Some(content));
+        }
+        if let Some(parent) = path.parent().and_then(|p| p.parent()) {
+            let legacy = parent.join("app.opennode.desktop").join("autosave.onode");
+            if legacy.exists() {
+                if let Ok(content) = fs::read_to_string(legacy) {
+                    return Ok(Some(content));
+                }
             }
         }
-    }
-    Ok(None)
+        Ok(None)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 fn open_url_in_browser(url: &str) {
@@ -872,123 +906,132 @@ fn open_url_in_browser(url: &str) {
 }
 
 #[tauri::command]
-fn save_pdf_and_open_classroom(
+async fn save_pdf_and_open_classroom(
     app: AppHandle,
     file_name: String,
     pdf_bytes: Vec<u8>,
 ) -> Result<String, String> {
-    let target_dir = {
-        let gdrive = PathBuf::from("G:\\My Drive\\Classroom");
-        let gdrive_ru = PathBuf::from("G:\\Мой диск\\Classroom");
-        if gdrive.exists() {
-            gdrive
-        } else if gdrive_ru.exists() {
-            gdrive_ru
-        } else {
-            let desktop = app
-                .path()
-                .desktop_dir()
-                .unwrap_or_else(|_| std::env::temp_dir());
-            desktop.join("OpenNote Lessons")
+    let desktop_fallback = app
+        .path()
+        .desktop_dir()
+        .unwrap_or_else(|_| std::env::temp_dir());
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let target_dir = {
+            let gdrive = PathBuf::from("G:\\My Drive\\Classroom");
+            let gdrive_ru = PathBuf::from("G:\\Мой диск\\Classroom");
+            if gdrive.exists() {
+                gdrive
+            } else if gdrive_ru.exists() {
+                gdrive_ru
+            } else {
+                desktop_fallback.join("OpenNote Lessons")
+            }
+        };
+        fs::create_dir_all(&target_dir).map_err(|e| e.to_string())?;
+        let file_path = target_dir.join(&file_name);
+        fs::write(&file_path, &pdf_bytes).map_err(|e| e.to_string())?;
+
+        #[cfg(target_os = "windows")]
+        {
+            let _ = Command::new("explorer.exe")
+                .arg(format!("/select,{}", file_path.to_string_lossy()))
+                .spawn();
         }
-    };
-    fs::create_dir_all(&target_dir).map_err(|e| e.to_string())?;
-    let file_path = target_dir.join(&file_name);
-    fs::write(&file_path, &pdf_bytes).map_err(|e| e.to_string())?;
+        #[cfg(target_os = "macos")]
+        {
+            let _ = Command::new("open").arg("-R").arg(&file_path).spawn();
+        }
 
-    #[cfg(target_os = "windows")]
-    {
-        let _ = Command::new("explorer.exe")
-            .arg(format!("/select,{}", file_path.to_string_lossy()))
-            .spawn();
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let _ = Command::new("open").arg("-R").arg(&file_path).spawn();
-    }
-
-    open_url_in_browser("https://classroom.google.com");
-    Ok(file_path.to_string_lossy().into_owned())
+        open_url_in_browser("https://classroom.google.com");
+        Ok(file_path.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn google_oauth_pkce_login(
+async fn google_oauth_pkce_login(
     client_id: String,
     code_verifier: String,
     code_challenge: String,
     scopes: String,
 ) -> Result<GoogleTokenResponse, String> {
-    let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
-    listener
-        .set_nonblocking(false)
-        .map_err(|e| e.to_string())?;
-    let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-    let redirect_uri = format!("http://127.0.0.1:{port}");
+    tauri::async_runtime::spawn_blocking(move || {
+        let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
+        listener
+            .set_nonblocking(false)
+            .map_err(|e| e.to_string())?;
+        let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+        let redirect_uri = format!("http://127.0.0.1:{port}");
 
-    let auth_url = format!(
-        "https://accounts.google.com/o/oauth2/v2/auth?client_id={}&redirect_uri={}&response_type=code&scope={}&code_challenge={}&code_challenge_method=S256&prompt=select_account",
-        urlencoding::encode(&client_id),
-        urlencoding::encode(&redirect_uri),
-        urlencoding::encode(&scopes),
-        urlencoding::encode(&code_challenge),
-    );
+        let auth_url = format!(
+            "https://accounts.google.com/o/oauth2/v2/auth?client_id={}&redirect_uri={}&response_type=code&scope={}&code_challenge={}&code_challenge_method=S256&prompt=select_account",
+            urlencoding::encode(&client_id),
+            urlencoding::encode(&redirect_uri),
+            urlencoding::encode(&scopes),
+            urlencoding::encode(&code_challenge),
+        );
 
-    open_url_in_browser(&auth_url);
+        open_url_in_browser(&auth_url);
 
-    let (mut stream, _) = listener.accept().map_err(|e| e.to_string())?;
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(120)));
-    let mut buf = [0u8; 4096];
-    let n = stream.read(&mut buf).map_err(|e| e.to_string())?;
-    let req_line = String::from_utf8_lossy(&buf[..n]);
+        let (mut stream, _) = listener.accept().map_err(|e| e.to_string())?;
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(120)));
+        let mut buf = [0u8; 4096];
+        let n = stream.read(&mut buf).map_err(|e| e.to_string())?;
+        let req_line = String::from_utf8_lossy(&buf[..n]);
 
-    let code = req_line
-        .lines()
-        .next()
-        .and_then(|line| line.split_whitespace().nth(1))
-        .and_then(|path| path.split('?').nth(1))
-        .and_then(|query| {
-            query.split('&').find_map(|kv| {
-                let mut parts = kv.splitn(2, '=');
-                if parts.next() == Some("code") {
-                    parts.next().map(|v| urlencoding::decode(v).unwrap_or_default().into_owned())
-                } else {
-                    None
-                }
+        let code = req_line
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|path| path.split('?').nth(1))
+            .and_then(|query| {
+                query.split('&').find_map(|kv| {
+                    let mut parts = kv.splitn(2, '=');
+                    if parts.next() == Some("code") {
+                        parts.next().map(|v| urlencoding::decode(v).unwrap_or_default().into_owned())
+                    } else {
+                        None
+                    }
+                })
             })
+            .ok_or_else(|| "Authorization code not received".to_string())?;
+
+        let html = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<html><body style='background:#001d3d;color:#ffd600;font-family:sans-serif;text-align:center;padding-top:80px;'><h2>✓ OpenNote Connected</h2><p>You can return to the smartboard now.</p><script>window.close();</script></body></html>";
+        let _ = stream.write_all(html.as_bytes());
+
+        let token_resp: serde_json::Value = ureq::post("https://oauth2.googleapis.com/token")
+            .send_form(&[
+                ("client_id", client_id.as_str()),
+                ("code", code.as_str()),
+                ("code_verifier", code_verifier.as_str()),
+                ("grant_type", "authorization_code"),
+                ("redirect_uri", redirect_uri.as_str()),
+            ])
+            .map_err(|e| format!("Token exchange failed: {e}"))?
+            .into_json()
+            .map_err(|e| e.to_string())?;
+
+        let access_token = token_resp["access_token"]
+            .as_str()
+            .ok_or_else(|| "Missing access_token in OAuth response".to_string())?
+            .to_string();
+
+        let email = ureq::get("https://www.googleapis.com/oauth2/v2/userinfo")
+            .set("Authorization", &format!("Bearer {access_token}"))
+            .call()
+            .ok()
+            .and_then(|r| r.into_json::<serde_json::Value>().ok())
+            .and_then(|j| j["email"].as_str().map(|s| s.to_string()));
+
+        Ok(GoogleTokenResponse {
+            access_token,
+            email,
         })
-        .ok_or_else(|| "Authorization code not received".to_string())?;
-
-    let html = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<html><body style='background:#001d3d;color:#ffd600;font-family:sans-serif;text-align:center;padding-top:80px;'><h2>✓ OpenNote Connected</h2><p>You can return to the smartboard now.</p><script>window.close();</script></body></html>";
-    let _ = stream.write_all(html.as_bytes());
-
-    let token_resp: serde_json::Value = ureq::post("https://oauth2.googleapis.com/token")
-        .send_form(&[
-            ("client_id", client_id.as_str()),
-            ("code", code.as_str()),
-            ("code_verifier", code_verifier.as_str()),
-            ("grant_type", "authorization_code"),
-            ("redirect_uri", redirect_uri.as_str()),
-        ])
-        .map_err(|e| format!("Token exchange failed: {e}"))?
-        .into_json()
-        .map_err(|e| e.to_string())?;
-
-    let access_token = token_resp["access_token"]
-        .as_str()
-        .ok_or_else(|| "Missing access_token in OAuth response".to_string())?
-        .to_string();
-
-    let email = ureq::get("https://www.googleapis.com/oauth2/v2/userinfo")
-        .set("Authorization", &format!("Bearer {access_token}"))
-        .call()
-        .ok()
-        .and_then(|r| r.into_json::<serde_json::Value>().ok())
-        .and_then(|j| j["email"].as_str().map(|s| s.to_string()));
-
-    Ok(GoogleTokenResponse {
-        access_token,
-        email,
     })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

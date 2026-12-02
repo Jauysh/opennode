@@ -12,7 +12,12 @@ import {
   computeTwoFingerTransform,
   screenToWorld,
 } from './engine/gestures';
-import { drawElement, isDarkTheme, renderBoardPage } from './engine/renderer';
+import {
+  drawElement,
+  getEffectiveCanvasDpr,
+  isDarkTheme,
+  renderBoardPage,
+} from './engine/renderer';
 import {
   createPrimaryTemplateElement,
   getPatternPreviewSvg,
@@ -172,6 +177,8 @@ class OpenNoteApp {
   private uiLayer!: HTMLElement;
   private popoverEl: HTMLElement | null = null;
   private autosaveTimer: ReturnType<typeof setTimeout> | null = null;
+  private boardRafPending = false;
+  private liveRafPending = false;
 
   async mount(target: HTMLElement): Promise<void> {
     const recovered = await loadCrashSafeAutosave();
@@ -204,9 +211,9 @@ class OpenNoteApp {
     this.bindCanvasPointers();
 
     this.store.subscribe(() => {
-      this.renderBoard();
-      this.renderLiveLayer();
-      this.renderUiShell();
+      this.scheduleBoardRender();
+      this.scheduleLiveRender();
+      this.syncDockQuickState();
       this.scheduleAutosave();
     });
 
@@ -217,6 +224,53 @@ class OpenNoteApp {
     // Silently check & stage updates in background after 5s + auto-apply during 15-min idle break
     setTimeout(() => void this.checkForUpdates(false), 5000);
     setInterval(() => void this.tryIdleAutoUpdate(), 60_000);
+  }
+
+  private scheduleBoardRender(): void {
+    if (this.boardRafPending) return;
+    this.boardRafPending = true;
+    requestAnimationFrame(() => {
+      this.boardRafPending = false;
+      this.renderBoard();
+    });
+  }
+
+  private scheduleLiveRender(): void {
+    if (this.liveRafPending) return;
+    this.liveRafPending = true;
+    requestAnimationFrame(() => {
+      this.liveRafPending = false;
+      this.renderLiveLayer();
+    });
+  }
+
+  private syncDockQuickState(): void {
+    if (this.overlayMode !== 'board') return;
+    const pIdx = this.store.doc.activePageIndex + 1;
+    const pTotal = this.store.doc.pages.length;
+
+    const undoBtn = this.uiLayer.querySelector<HTMLButtonElement>('[data-nav="undo"]');
+    if (undoBtn) undoBtn.disabled = !this.store.canUndo;
+
+    const redoBtn = this.uiLayer.querySelector<HTMLButtonElement>('[data-nav="redo"]');
+    if (redoBtn) redoBtn.disabled = !this.store.canRedo;
+
+    const prevBtn = this.uiLayer.querySelector<HTMLButtonElement>('[data-nav="prev-page"]');
+    if (prevBtn) prevBtn.disabled = pIdx <= 1;
+
+    const nextBtn = this.uiLayer.querySelector<HTMLButtonElement>('[data-nav="next-page"]');
+    if (nextBtn) nextBtn.disabled = pIdx >= pTotal;
+
+    const pageSpan = this.uiLayer.querySelector<HTMLElement>('.page-counter-btn span');
+    if (pageSpan) pageSpan.textContent = `${pIdx} / ${pTotal}`;
+
+    const nbBtn = this.uiLayer.querySelector<HTMLButtonElement>('[data-nav="notebook"]');
+    if (nbBtn) {
+      nbBtn.classList.toggle(
+        'active',
+        this.popover === 'notebook' || this.store.activePage.pattern !== 'none',
+      );
+    }
   }
 
   private isInsideDockBounds(sx: number, sy: number): boolean {
@@ -264,14 +318,19 @@ class OpenNoteApp {
   private scheduleAutosave(): void {
     if (this.autosaveTimer) clearTimeout(this.autosaveTimer);
     this.autosaveTimer = setTimeout(() => {
+      // Never serialize JSON while a finger/stylus is actively touching the canvas!
+      if (this.pointers.size > 0) {
+        this.scheduleAutosave();
+        return;
+      }
       void saveCrashSafeAutosave(this.store.doc);
-    }, 550);
+    }, 2200);
   }
 
   private resizeCanvases(): void {
-    const dpr = window.devicePixelRatio || 1;
     const w = window.innerWidth;
     const h = window.innerHeight;
+    const dpr = getEffectiveCanvasDpr(w);
     for (const c of [this.boardCanvas, this.liveCanvas]) {
       c.width = Math.round(w * dpr);
       c.height = Math.round(h * dpr);
@@ -892,8 +951,8 @@ class OpenNoteApp {
             currB,
           );
           this.twoFingerPrev = { a: currA, b: currB };
-          this.renderBoard();
-          this.renderLiveLayer();
+          this.scheduleBoardRender();
+          this.scheduleLiveRender();
         }
         return;
       }
@@ -917,12 +976,17 @@ class OpenNoteApp {
 
       if (state.mode === 'ink' && state.stroke) {
         const coalesced = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+        const minStep = 1.4 / this.viewport.scale;
         for (const ce of coalesced) {
           const mapped = mapScreen(ce.clientX, ce.clientY);
           const w = screenToWorld(mapped.x, mapped.y, this.viewport);
-          state.stroke.points.push({ x: w.x, y: w.y, pressure: ce.pressure || 0.5 });
+          const pts = state.stroke.points;
+          const last = pts[pts.length - 1];
+          if (!last || Math.hypot(w.x - last.x, w.y - last.y) >= minStep) {
+            pts.push({ x: w.x, y: w.y, pressure: ce.pressure || 0.5 });
+          }
         }
-        this.renderLiveLayer();
+        this.scheduleLiveRender();
         return;
       }
 
@@ -930,21 +994,25 @@ class OpenNoteApp {
         const rScreen = state.eraserRadius ?? this.eraserRadius;
         const rWorld = rScreen / this.viewport.scale;
         this.activeEraserIndicator = { x: ptScreen.x, y: ptScreen.y, r: rScreen };
-        this.eraseAtWorld(world.x, world.y, rWorld, state.zoneIndex);
-        this.renderLiveLayer();
+        if (Math.hypot(world.x - state.lastWorldX, world.y - state.lastWorldY) >= 2.0 / this.viewport.scale) {
+          state.lastWorldX = world.x;
+          state.lastWorldY = world.y;
+          this.eraseAtWorld(world.x, world.y, rWorld, state.zoneIndex);
+        }
+        this.scheduleLiveRender();
         return;
       }
 
       if (state.mode === 'shape' && state.shape) {
         state.shape.x2 = world.x;
         state.shape.y2 = world.y;
-        this.renderLiveLayer();
+        this.scheduleLiveRender();
         return;
       }
 
       if (state.mode === 'lasso-box') {
         this.lassoRect = normalizeRect(state.startWorldX, state.startWorldY, world.x, world.y);
-        this.renderLiveLayer();
+        this.scheduleLiveRender();
         return;
       }
 
@@ -1039,9 +1107,35 @@ class OpenNoteApp {
         eraseFn(this.store.activePage.elements, wx, wy, rWorld, zoneIdx),
       );
     } else {
-      this.overlayElements = eraseFn(this.overlayElements, wx, wy, rWorld);
-      this.renderBoard();
+      const next = eraseFn(this.overlayElements, wx, wy, rWorld);
+      if (next !== this.overlayElements) {
+        this.overlayElements = next;
+        this.scheduleBoardRender();
+      }
     }
+  }
+
+  private compressImageDataUrl(rawDataUrl: string, maxW = 1920, quality = 0.85): Promise<string> {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = img.naturalWidth > maxW ? maxW / img.naturalWidth : 1;
+        const tw = Math.max(2, Math.round(img.naturalWidth * scale));
+        const th = Math.max(2, Math.round(img.naturalHeight * scale));
+        const off = document.createElement('canvas');
+        off.width = tw;
+        off.height = th;
+        const ctx = off.getContext('2d');
+        if (!ctx) {
+          resolve(rawDataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, tw, th);
+        resolve(off.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = () => resolve(rawDataUrl);
+      img.src = rawDataUrl;
+    });
   }
 
   private async captureOverlayPageToDeck(showToastBanner: boolean): Promise<boolean> {
@@ -1049,9 +1143,10 @@ class OpenNoteApp {
       let dataUrl: string;
       if (isTauriRuntime()) {
         const { invoke } = await import('@tauri-apps/api/core');
-        dataUrl = await invoke<string>('capture_full_screen');
+        const rawPng = await invoke<string>('capture_full_screen');
+        dataUrl = await this.compressImageDataUrl(rawPng, 1920, 0.85);
       } else {
-        dataUrl = this.boardCanvas.toDataURL('image/png');
+        dataUrl = this.boardCanvas.toDataURL('image/jpeg', 0.85);
       }
 
       const bgSlide = {
@@ -1267,9 +1362,9 @@ class OpenNoteApp {
   }
 
   private renderLiveLayer(): void {
-    const dpr = window.devicePixelRatio || 1;
     const w = window.innerWidth;
     const h = window.innerHeight;
+    const dpr = getEffectiveCanvasDpr(w);
     const ctx = this.liveCtx;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this.liveCanvas.width, this.liveCanvas.height);
@@ -1699,14 +1794,17 @@ class OpenNoteApp {
     this.uiLayer.querySelector('[data-nav="prev-page"]')?.addEventListener('click', () => {
       this.viewport = { panX: 0, panY: 0, scale: 1 };
       this.store.goToPage(this.store.doc.activePageIndex - 1);
+      this.renderUiShell();
     });
     this.uiLayer.querySelector('[data-nav="next-page"]')?.addEventListener('click', () => {
       this.viewport = { panX: 0, panY: 0, scale: 1 };
       this.store.goToPage(this.store.doc.activePageIndex + 1);
+      this.renderUiShell();
     });
     this.uiLayer.querySelector('[data-nav="add-page"]')?.addEventListener('click', () => {
       this.viewport = { panX: 0, panY: 0, scale: 1 };
       this.store.addPage(true);
+      this.renderUiShell();
     });
     this.uiLayer.querySelector('[data-nav="pages"]')?.addEventListener('click', () => {
       this.togglePopover('pages');
@@ -2002,20 +2100,24 @@ class OpenNoteApp {
             this.penColor = '#FFFFFF';
           }
           this.store.setBackground(nextBg);
+          this.renderUiShell();
         });
       });
 
       panel.querySelectorAll<HTMLButtonElement>('[data-grid]').forEach((b) => {
         b.addEventListener('click', () => {
           this.store.setPattern(b.dataset.grid as GridPattern);
+          this.renderPopover();
         });
       });
 
       panel.querySelector('[data-opt="margin"]')?.addEventListener('click', () => {
         this.store.setNotebookOptions(!page.showMargin, Boolean(page.boldLines));
+        this.renderPopover();
       });
       panel.querySelector('[data-opt="bold"]')?.addEventListener('click', () => {
         this.store.setNotebookOptions(Boolean(page.showMargin), !page.boldLines);
+        this.renderPopover();
       });
 
       panel.querySelectorAll<HTMLButtonElement>('[data-tpl]').forEach((b) => {
@@ -2047,6 +2149,7 @@ class OpenNoteApp {
         this.store.beginTransaction();
         this.store.updateElementsLive(filtered);
         this.store.commitTransaction();
+        this.renderPopover();
       });
     } else if (this.popover === 'menu') {
       const licOrg =

@@ -25,6 +25,11 @@ export function isDarkTheme(theme: BackgroundTheme): boolean {
   return theme === 'chalk-green' || theme === 'chalk-dark';
 }
 
+export function getEffectiveCanvasDpr(cssWidth: number): number {
+  const raw = (typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1;
+  return cssWidth * raw > 2560 ? Math.min(raw, 1.5) : Math.min(raw, 2);
+}
+
 const strokePathCache = new WeakMap<StrokeElement, Path2D>();
 const imageCache = new Map<string, HTMLImageElement>();
 
@@ -78,9 +83,9 @@ export function drawBackgroundAndPattern(
 ): void {
   ctx.save();
   if (theme === 'transparent') {
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = getEffectiveCanvasDpr(width);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, width * dpr, height * dpr);
+    ctx.clearRect(0, 0, Math.round(width * dpr), Math.round(height * dpr));
     ctx.restore();
     return;
   }
@@ -260,6 +265,61 @@ function drawShape(ctx: CanvasRenderingContext2D, el: ShapeElement): void {
   ctx.restore();
 }
 
+function drawLiveStrokeFast(ctx: CanvasRenderingContext2D, stroke: StrokeElement): void {
+  const pts = stroke.points;
+  if (pts.length === 0) return;
+
+  const isHighlighter = stroke.tool === 'highlighter';
+  const TAIL_LIMIT = 200;
+
+  // For ultra-long continuous strokes, draw the older prefix via fast native stroke()
+  // and run perfect-freehand only on the active tail so frame time stays < 0.4ms!
+  let sliceStart = 0;
+  if (pts.length > TAIL_LIMIT + 20) {
+    sliceStart = pts.length - TAIL_LIMIT;
+    ctx.save();
+    ctx.strokeStyle = stroke.color;
+    ctx.lineWidth = isHighlighter ? stroke.size : stroke.size * 0.88;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i <= sliceStart + 6; i++) {
+      const a = pts[i - 1];
+      const b = pts[i];
+      ctx.quadraticCurveTo(a.x, a.y, (a.x + b.x) * 0.5, (a.y + b.y) * 0.5);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  const tail = sliceStart > 0 ? pts.slice(sliceStart) : pts;
+  const input: [number, number, number][] = new Array(tail.length);
+  for (let i = 0; i < tail.length; i++) {
+    const p = tail[i];
+    input[i] = [p.x, p.y, p.pressure || 0.5];
+  }
+
+  const outline = getStroke(input, {
+    size: stroke.size,
+    thinning: isHighlighter ? 0.05 : 0.42,
+    smoothing: 0.58,
+    streamline: 0.46,
+    simulatePressure: true,
+  });
+  if (outline.length === 0) return;
+
+  ctx.beginPath();
+  ctx.moveTo(outline[0][0], outline[0][1]);
+  for (let i = 0; i < outline.length; i++) {
+    const [x0, y0] = outline[i];
+    const [x1, y1] = outline[(i + 1) % outline.length];
+    ctx.quadraticCurveTo(x0, y0, (x0 + x1) * 0.5, (y0 + y1) * 0.5);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
 export function drawElement(
   ctx: CanvasRenderingContext2D,
   el: BoardElement,
@@ -270,13 +330,12 @@ export function drawElement(
     ctx.save();
     ctx.fillStyle = el.color;
     ctx.globalAlpha = el.opacity;
-    const path = useCache
-      ? getCachedStrokePath(el)
-      : (() => {
-          const d = buildSmoothStrokeSvgPath(el);
-          return d ? new Path2D(d) : null;
-        })();
-    if (path) ctx.fill(path);
+    if (useCache) {
+      const path = getCachedStrokePath(el);
+      if (path) ctx.fill(path);
+    } else {
+      drawLiveStrokeFast(ctx, el);
+    }
     ctx.restore();
     return;
   }
@@ -322,7 +381,7 @@ export function renderBoardPage(
   onAsyncImageReady?: () => void,
   overrideBg?: BackgroundTheme,
 ): void {
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = getEffectiveCanvasDpr(width);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.save();
   ctx.scale(dpr, dpr);
