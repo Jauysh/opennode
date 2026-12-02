@@ -6,7 +6,7 @@
   "description": "OpenNote — Ultra-lightweight interactive smartboard suite for classroom panels (Tauri v2 + Canvas)",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "node scripts/sync-version.mjs && tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
