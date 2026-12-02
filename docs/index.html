@@ -45,17 +45,6 @@
           "description": "100% Free for individual teachers & students; 40-day evaluation + commercial fleet license for schools & organizations."
         }
       }
-      // Auto-sync displayed release badge with GitHub's live latest release tag
-      fetch('https://api.github.com/repos/Jauysh/opennote/releases/latest')
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => {
-          if (!d || !d.tag_name) return;
-          const v = String(d.tag_name).replace(/^v/, '');
-          document.querySelectorAll('a[href$="/releases/latest"]').forEach((el) => {
-            el.textContent = `Latest Release (v${v})`;
-          });
-        })
-        .catch(() => {});
     </script>
 
     <style>
