@@ -13,6 +13,7 @@ use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, 
 
 struct OverlayRuntimeState {
     mode: Mutex<String>,
+    drag_origin: Mutex<(i32, i32)>,
 }
 
 struct StagedUpdateState {
@@ -264,6 +265,87 @@ fn set_desktop_overlay_mode(
 #[tauri::command]
 fn set_overlay_pen_color(app: AppHandle, color: String) -> Result<(), String> {
     let _ = app.emit("overlay-color-changed", OverlayColorPayload { color });
+    Ok(())
+}
+
+#[tauri::command]
+fn begin_dock_drag(app: AppHandle, state: State<'_, OverlayRuntimeState>) -> Result<(), String> {
+    let dock_win = app
+        .get_webview_window("dock")
+        .ok_or_else(|| "dock window not found".to_string())?;
+    let pos = dock_win.outer_position().map_err(|e| e.to_string())?;
+    if let Ok(mut guard) = state.drag_origin.lock() {
+        *guard = (pos.x, pos.y);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn update_dock_drag(
+    app: AppHandle,
+    state: State<'_, OverlayRuntimeState>,
+    dx_css: f64,
+    dy_css: f64,
+) -> Result<(), String> {
+    let main_win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "main window not found".to_string())?;
+    let dock_win = app
+        .get_webview_window("dock")
+        .ok_or_else(|| "dock window not found".to_string())?;
+
+    let (ox, oy) = state
+        .drag_origin
+        .lock()
+        .map(|g| *g)
+        .unwrap_or((40, 860));
+
+    let scale = dock_win.scale_factor().unwrap_or(1.0).max(0.5);
+    let tx = ox + (dx_css * scale).round() as i32;
+    let ty = oy + (dy_css * scale).round() as i32;
+
+    let monitor = main_win
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| main_win.primary_monitor().ok().flatten());
+
+    let (nx, ny) = if let (Some(mon), Ok(d_sz)) = (monitor, dock_win.outer_size()) {
+        let mp = mon.position();
+        let ms = mon.size();
+        let max_x = (mp.x + ms.width as i32 - d_sz.width as i32 - 8).max(mp.x + 8);
+        let max_y = (mp.y + ms.height as i32 - d_sz.height as i32 - 8).max(mp.y + 8);
+        (tx.clamp(mp.x + 8, max_x), ty.clamp(mp.y + 8, max_y))
+    } else {
+        (tx, ty)
+    };
+
+    #[cfg(target_os = "windows")]
+    if let Ok(d_hwnd) = dock_win.hwnd() {
+        use windows_sys::Win32::Foundation::HWND;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOSIZE,
+        };
+        let dock_raw = d_hwnd.0 as HWND;
+        unsafe {
+            let _ = SetWindowPos(
+                dock_raw,
+                HWND_TOPMOST,
+                nx,
+                ny,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = dock_win.set_position(PhysicalPosition::new(nx, ny));
+    }
+
+    emit_dock_bounds(&app, &main_win, &dock_win);
     Ok(())
 }
 
@@ -914,6 +996,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(OverlayRuntimeState {
             mode: Mutex::new("board".to_string()),
+            drag_origin: Mutex::new((40, 860)),
         })
         .manage(StagedUpdateState {
             installer_path: Mutex::new(None),
@@ -968,6 +1051,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             set_desktop_overlay_mode,
             set_overlay_pen_color,
+            begin_dock_drag,
+            update_dock_drag,
             capture_screen_region,
             capture_full_screen,
             check_app_update,

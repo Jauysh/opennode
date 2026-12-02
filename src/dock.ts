@@ -8,9 +8,78 @@ type OverlayMode = 'board' | 'cursor' | 'pen' | 'eraser' | 'crop';
 
 const OVERLAY_COLORS = ['#EF4444', '#FFD600', '#2563EB', '#10B981', '#FFFFFF', '#0F172A'];
 
+const GRIP_DOTS_SVG = `<svg viewBox="0 0 16 24" width="16" height="24" fill="currentColor"><circle cx="5" cy="5" r="1.9"/><circle cx="11" cy="5" r="1.9"/><circle cx="5" cy="12" r="1.9"/><circle cx="11" cy="12" r="1.9"/><circle cx="5" cy="19" r="1.9"/><circle cx="11" cy="19" r="1.9"/></svg>`;
+
 let activeMode: OverlayMode = 'cursor';
 let activeColor = OVERLAY_COLORS[0];
 let capturedCount = 0;
+
+let activeDragPointerId: number | null = null;
+let dragStartScreenX = 0;
+let dragStartScreenY = 0;
+let pendingDragDelta: { dx: number; dy: number } | null = null;
+let dragIpcBusy = false;
+
+async function flushDockDrag(): Promise<void> {
+  if (dragIpcBusy || !pendingDragDelta || !isTauriRuntime()) return;
+  dragIpcBusy = true;
+  const { invoke } = await import('@tauri-apps/api/core');
+  while (pendingDragDelta) {
+    const { dx, dy } = pendingDragDelta;
+    pendingDragDelta = null;
+    try {
+      await invoke('update_dock_drag', { dxCss: dx, dyCss: dy });
+    } catch {
+      break;
+    }
+  }
+  dragIpcBusy = false;
+}
+
+async function startCustomDockDrag(e: PointerEvent, captureEl: HTMLElement): Promise<void> {
+  if (!isTauriRuntime() || activeDragPointerId !== null) return;
+  e.preventDefault();
+  e.stopPropagation();
+
+  activeDragPointerId = e.pointerId;
+  dragStartScreenX = e.screenX;
+  dragStartScreenY = e.screenY;
+  pendingDragDelta = null;
+  captureEl.setPointerCapture(e.pointerId);
+  captureEl.classList.add('dragging');
+
+  dragIpcBusy = true;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('begin_dock_drag');
+  } finally {
+    dragIpcBusy = false;
+  }
+  void flushDockDrag();
+}
+
+function moveCustomDockDrag(e: PointerEvent): void {
+  if (activeDragPointerId !== e.pointerId) return;
+  e.preventDefault();
+  pendingDragDelta = {
+    dx: e.screenX - dragStartScreenX,
+    dy: e.screenY - dragStartScreenY,
+  };
+  void flushDockDrag();
+}
+
+function endCustomDockDrag(e: PointerEvent, captureEl: HTMLElement): void {
+  if (activeDragPointerId !== e.pointerId) return;
+  activeDragPointerId = null;
+  captureEl.classList.remove('dragging');
+  try {
+    if (captureEl.hasPointerCapture(e.pointerId)) {
+      captureEl.releasePointerCapture(e.pointerId);
+    }
+  } catch {
+    // Ignore if already released
+  }
+}
 
 function getLang(): LanguageCode {
   return (
@@ -69,8 +138,10 @@ function renderDock(): void {
   const L = getLang();
 
   root.innerHTML = `
-    <div class="floating-pill-dock">
-      <div class="drag-grip" data-tauri-drag-region title="Drag">⋮⋮</div>
+    <div class="floating-pill-dock" data-pill-surface>
+      <button type="button" class="drag-grip" data-drag-handle aria-label="Move toolbar">
+        ${GRIP_DOTS_SVG}
+      </button>
       <button class="dock-btn ${activeMode === 'cursor' ? 'active' : ''}" data-mode="cursor">
         ${ICONS.cursor}
         <span class="dock-label">${t(L, 'cursorMode')}</span>
@@ -115,6 +186,26 @@ function renderDock(): void {
     </div>
   `;
 
+  const gripBtn = root.querySelector<HTMLElement>('[data-drag-handle]');
+  if (gripBtn) {
+    gripBtn.addEventListener('pointerdown', (e) => void startCustomDockDrag(e, gripBtn));
+    gripBtn.addEventListener('pointermove', (e) => moveCustomDockDrag(e));
+    gripBtn.addEventListener('pointerup', (e) => endCustomDockDrag(e, gripBtn));
+    gripBtn.addEventListener('pointercancel', (e) => endCustomDockDrag(e, gripBtn));
+  }
+
+  const pillSurface = root.querySelector<HTMLElement>('[data-pill-surface]');
+  if (pillSurface) {
+    pillSurface.addEventListener('pointerdown', (e) => {
+      if (e.target === pillSurface) {
+        void startCustomDockDrag(e, pillSurface);
+      }
+    });
+    pillSurface.addEventListener('pointermove', (e) => moveCustomDockDrag(e));
+    pillSurface.addEventListener('pointerup', (e) => endCustomDockDrag(e, pillSurface));
+    pillSurface.addEventListener('pointercancel', (e) => endCustomDockDrag(e, pillSurface));
+  }
+
   root.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((btn) => {
     btn.addEventListener('pointerdown', (e) => e.stopPropagation());
     btn.addEventListener('click', () => {
@@ -130,11 +221,17 @@ function renderDock(): void {
     });
   });
 
+  root.querySelector('[data-act="capture-page"]')?.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+  });
   root.querySelector('[data-act="capture-page"]')?.addEventListener('click', (e) => {
     e.stopPropagation();
     void triggerCapturePage();
   });
 
+  root.querySelector('[data-act="export-pdf"]')?.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+  });
   root.querySelector('[data-act="export-pdf"]')?.addEventListener('click', (e) => {
     e.stopPropagation();
     void triggerExportPdf();
