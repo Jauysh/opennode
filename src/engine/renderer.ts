@@ -30,8 +30,47 @@ export function getEffectiveCanvasDpr(cssWidth: number): number {
   return cssWidth * raw > 2560 ? Math.min(raw, 1.5) : Math.min(raw, 2);
 }
 
+const MAX_LRU_IMAGES = 8;
 const strokePathCache = new WeakMap<StrokeElement, Path2D>();
 const imageCache = new Map<string, HTMLImageElement>();
+
+function getLruCachedImage(
+  src: string,
+  onAsyncImageReady?: () => void,
+): HTMLImageElement {
+  const existing = imageCache.get(src);
+  if (existing) {
+    // Refresh LRU order
+    imageCache.delete(src);
+    imageCache.set(src, existing);
+    return existing;
+  }
+
+  if (imageCache.size >= MAX_LRU_IMAGES) {
+    const oldestKey = imageCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      const evicted = imageCache.get(oldestKey);
+      imageCache.delete(oldestKey);
+      if (evicted) {
+        evicted.onload = null;
+        evicted.src = '';
+      }
+    }
+  }
+
+  const img = new Image();
+  img.decoding = 'async';
+  img.onload = () => onAsyncImageReady?.();
+  img.src = src;
+  imageCache.set(src, img);
+  return img;
+}
+
+interface OffscreenBgCache {
+  key: string;
+  canvas: HTMLCanvasElement;
+}
+let bgPatternCache: OffscreenBgCache | null = null;
 
 export function buildSmoothStrokeSvgPath(stroke: StrokeElement): string {
   if (stroke.points.length === 0) return '';
@@ -71,30 +110,20 @@ function getCachedStrokePath(stroke: StrokeElement): Path2D | null {
   return cached;
 }
 
-export function drawBackgroundAndPattern(
+function paintNotebookPatternDirect(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
   theme: BackgroundTheme,
   pattern: GridPattern,
   vp: ViewportTransform,
-  showMargin = false,
-  boldLines = false,
+  showMargin: boolean,
+  boldLines: boolean,
 ): void {
-  ctx.save();
-  if (theme === 'transparent') {
-    const dpr = getEffectiveCanvasDpr(width);
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, Math.round(width * dpr), Math.round(height * dpr));
-    ctx.restore();
-    return;
-  }
-
   ctx.fillStyle = THEME_COLORS[theme];
   ctx.fillRect(0, 0, width, height);
 
   if (pattern === 'none' && !showMargin) {
-    ctx.restore();
     return;
   }
 
@@ -131,7 +160,6 @@ export function drawBackgroundAndPattern(
 
   const axisCol = dark ? 'rgba(255, 255, 255, 0.62)' : 'rgba(15, 23, 42, 0.68)';
 
-  // Compute visible world-space viewport bounds so lines move & zoom 1:1 with handwriting!
   const worldBounds: RectBounds = {
     x: -vp.panX / vp.scale - 20,
     y: -vp.panY / vp.scale - 20,
@@ -214,6 +242,77 @@ export function drawBackgroundAndPattern(
   }
 
   ctx.restore();
+}
+
+export function drawBackgroundAndPattern(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  theme: BackgroundTheme,
+  pattern: GridPattern,
+  vp: ViewportTransform,
+  showMargin = false,
+  boldLines = false,
+): void {
+  ctx.save();
+  const dpr = getEffectiveCanvasDpr(width);
+
+  if (theme === 'transparent') {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, Math.round(width * dpr), Math.round(height * dpr));
+    ctx.restore();
+    return;
+  }
+
+  if (pattern === 'none' && !showMargin) {
+    ctx.fillStyle = THEME_COLORS[theme];
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+    return;
+  }
+
+  if (typeof document !== 'undefined') {
+    const pw = Math.max(2, Math.round(width * dpr));
+    const ph = Math.max(2, Math.round(height * dpr));
+    const cacheKey = `${pw}x${ph}|${theme}|${pattern}|${showMargin ? 1 : 0}|${boldLines ? 1 : 0}|${vp.panX.toFixed(1)},${vp.panY.toFixed(1)},${vp.scale.toFixed(3)}`;
+
+    if (!bgPatternCache || bgPatternCache.key !== cacheKey) {
+      const off = bgPatternCache?.canvas ?? document.createElement('canvas');
+      if (off.width !== pw || off.height !== ph) {
+        off.width = pw;
+        off.height = ph;
+      }
+      const octx = off.getContext('2d', { alpha: false });
+      if (octx) {
+        octx.setTransform(1, 0, 0, 1, 0, 0);
+        octx.save();
+        octx.scale(dpr, dpr);
+        paintNotebookPatternDirect(
+          octx,
+          width,
+          height,
+          theme,
+          pattern,
+          vp,
+          showMargin,
+          boldLines,
+        );
+        octx.restore();
+        bgPatternCache = { key: cacheKey, canvas: off };
+      }
+    }
+
+    if (bgPatternCache) {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(bgPatternCache.canvas, 0, 0);
+      ctx.restore();
+      ctx.restore();
+      return;
+    }
+  }
+
+  paintNotebookPatternDirect(ctx, width, height, theme, pattern, vp, showMargin, boldLines);
   ctx.restore();
 }
 
@@ -358,13 +457,7 @@ export function drawElement(
   }
 
   if (el.type === 'image') {
-    let img = imageCache.get(el.dataUrl);
-    if (!img) {
-      img = new Image();
-      img.onload = () => onAsyncImageReady?.();
-      img.src = el.dataUrl;
-      imageCache.set(el.dataUrl, img);
-    }
+    const img = getLruCachedImage(el.dataUrl, onAsyncImageReady);
     if (img.complete && img.naturalWidth > 0) {
       ctx.drawImage(img, el.x, el.y, el.width, el.height);
     }
@@ -401,10 +494,25 @@ export function renderBoardPage(
   ctx.translate(vp.panX, vp.panY);
   ctx.scale(vp.scale, vp.scale);
 
+  // Viewport frustum culling in world space (skips off-screen elements in O(1))
+  const viewMinX = -vp.panX / vp.scale - 60;
+  const viewMinY = -vp.panY / vp.scale - 60;
+  const viewMaxX = (width - vp.panX) / vp.scale + 60;
+  const viewMaxY = (height - vp.panY) / vp.scale + 60;
+
   for (const el of page.elements) {
+    const b: RectBounds = getElementBounds(el);
+    if (
+      b.x + b.width < viewMinX ||
+      b.x > viewMaxX ||
+      b.y + b.height < viewMinY ||
+      b.y > viewMaxY
+    ) {
+      continue;
+    }
+
     drawElement(ctx, el, onAsyncImageReady, true);
     if (selectedIds.has(el.id)) {
-      const b: RectBounds = getElementBounds(el);
       ctx.save();
       ctx.strokeStyle = '#38BDF8';
       ctx.lineWidth = 2 / vp.scale;

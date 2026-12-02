@@ -1,6 +1,6 @@
 [package]
 name = "opennote"
-version = "0.8.2"
+version = "1.0.0"
 description = "OpenNote — Ultra-lightweight Interactive Smartboard Suite"
 authors = ["Jauysh <https://github.com/Jauysh>"]
 license-file = "../LICENSE.md"
@@ -19,6 +19,7 @@ tauri = { version = "2", features = ["macos-private-api"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 base64 = "0.22"
+sha2 = "0.10"
 ureq = { version = "2.10", features = ["json"] }
 urlencoding = "2.1"
 

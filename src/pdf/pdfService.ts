@@ -2,6 +2,7 @@ import type { PDFDocument, PDFFont, PDFPage } from 'pdf-lib';
 import { computeNotebookPrimitives } from '../engine/notebooks';
 import { createId } from '../engine/store';
 import { THEME_COLORS, isDarkTheme } from '../engine/renderer';
+import { registerBinaryImageAsset, resolveImageBytesFast } from '../storage/autosave';
 import type {
   BackgroundTheme,
   BoardDocument,
@@ -49,19 +50,6 @@ function resolveExportInkColor(
   }
   const { r, g, b } = hexToRgb01(hex);
   return rgbFn(r, g, b);
-}
-
-function dataUrlToBytes(dataUrl: string): { mime: string; bytes: Uint8Array } | null {
-  const comma = dataUrl.indexOf(',');
-  if (comma < 0) return null;
-  const header = dataUrl.slice(0, comma);
-  const b64 = dataUrl.slice(comma + 1);
-  const mimeMatch = header.match(/data:([^;]+)/);
-  const mime = mimeMatch ? mimeMatch[1] : 'image/png';
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return { mime, bytes };
 }
 
 export async function exportDocumentToPdfBytes(
@@ -180,7 +168,7 @@ async function renderPageElementsToPdf(
 ): Promise<void> {
   for (const el of boardPage.elements) {
     if (el.type === 'image') {
-      const parsed = dataUrlToBytes(el.dataUrl);
+      const parsed = resolveImageBytesFast(el.dataUrl);
       if (!parsed) continue;
       try {
         const embedded =
@@ -435,7 +423,7 @@ export async function importPdfPagesAsImages(
       y: Math.round((canvasHeight - dispH) * 0.46),
       width: dispW,
       height: dispH,
-      dataUrl: offscreen.toDataURL('image/jpeg', 0.88),
+      dataUrl: registerBinaryImageAsset(offscreen.toDataURL('image/jpeg', 0.86)),
       locked: true,
     });
   }

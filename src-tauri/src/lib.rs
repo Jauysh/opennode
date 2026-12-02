@@ -1,5 +1,6 @@
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -51,8 +52,18 @@ pub struct UpdateCheckInfo {
     pub current_version: String,
     pub latest_version: String,
     pub download_url: Option<String>,
+    pub sha256_url: Option<String>,
     pub release_url: String,
     pub staged: bool,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FleetPolicy {
+    pub default_lang: Option<String>,
+    pub organization_name: Option<String>,
+    pub default_theme: Option<String>,
+    pub disable_auto_update: Option<bool>,
 }
 
 fn parse_semver_tuple(v: &str) -> (u32, u32, u32) {
@@ -342,6 +353,70 @@ fn update_dock_drag(
 
     #[cfg(not(target_os = "windows"))]
     {
+        let _ = dock_win.set_position(PhysicalPosition::new(nx, ny));
+    }
+
+    emit_dock_bounds(&app, &main_win, &dock_win);
+    Ok(())
+}
+
+#[tauri::command]
+fn set_dock_collapsed(app: AppHandle, collapsed: bool) -> Result<(), String> {
+    let main_win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "main window not found".to_string())?;
+    let dock_win = app
+        .get_webview_window("dock")
+        .ok_or_else(|| "dock window not found".to_string())?;
+
+    let scale = dock_win.scale_factor().unwrap_or(1.0).max(0.5);
+    let (target_w_css, target_h_css) = if collapsed { (68.0, 68.0) } else { (846.0, 84.0) };
+    let new_w = (target_w_css * scale).round() as u32;
+    let new_h = (target_h_css * scale).round() as u32;
+
+    let cur_pos = dock_win
+        .outer_position()
+        .unwrap_or(PhysicalPosition::new(40, 860));
+
+    let monitor = main_win
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| main_win.primary_monitor().ok().flatten());
+
+    let (nx, ny) = if let Some(mon) = monitor {
+        let mp = mon.position();
+        let ms = mon.size();
+        let max_x = (mp.x + ms.width as i32 - new_w as i32 - 8).max(mp.x + 8);
+        let max_y = (mp.y + ms.height as i32 - new_h as i32 - 8).max(mp.y + 8);
+        (cur_pos.x.clamp(mp.x + 8, max_x), cur_pos.y.clamp(mp.y + 8, max_y))
+    } else {
+        (cur_pos.x, cur_pos.y)
+    };
+
+    #[cfg(target_os = "windows")]
+    if let Ok(d_hwnd) = dock_win.hwnd() {
+        use windows_sys::Win32::Foundation::HWND;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE,
+        };
+        let dock_raw = d_hwnd.0 as HWND;
+        unsafe {
+            let _ = SetWindowPos(
+                dock_raw,
+                HWND_TOPMOST,
+                nx,
+                ny,
+                new_w as i32,
+                new_h as i32,
+                SWP_NOACTIVATE,
+            );
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = dock_win.set_size(PhysicalSize::new(new_w, new_h));
         let _ = dock_win.set_position(PhysicalPosition::new(nx, ny));
     }
 
@@ -640,17 +715,22 @@ fn fetch_latest_release_info() -> Result<UpdateCheckInfo, String> {
         .to_string();
 
     let mut download_url: Option<String> = None;
+    let mut sha256_url: Option<String> = None;
     if let Some(assets) = rel["assets"].as_array() {
         for a in assets {
             let name = a["name"].as_str().unwrap_or("");
+            if name == "OpenNote-x64-setup.exe.sha256" {
+                if let Some(u) = a["browser_download_url"].as_str() {
+                    sha256_url = Some(u.to_string());
+                }
+            }
             if name == "OpenNote-x64-setup.exe"
                 || name == "OpenNode-x64-setup.exe"
                 || name.ends_with("x64-setup.exe")
             {
                 if let Some(u) = a["browser_download_url"].as_str() {
-                    download_url = Some(u.to_string());
-                    if name == "OpenNote-x64-setup.exe" {
-                        break;
+                    if download_url.is_none() || name == "OpenNote-x64-setup.exe" {
+                        download_url = Some(u.to_string());
                     }
                 }
             }
@@ -661,15 +741,59 @@ fn fetch_latest_release_info() -> Result<UpdateCheckInfo, String> {
         current_version,
         latest_version,
         download_url,
+        sha256_url,
         release_url,
         staged: false,
     })
 }
 
-fn download_and_verify_installer(download_url: &str, version_tag: &str) -> Result<PathBuf, String> {
+fn compute_sha256_hex(bytes: &[u8]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    format!("{:x}", hasher.finalize())
+}
+
+fn fetch_expected_sha256(agent: &ureq::Agent, sha256_url: Option<&str>) -> Result<Option<String>, String> {
+    let Some(url) = sha256_url else {
+        return Ok(None);
+    };
+    if !is_trusted_release_asset_url(url) {
+        return Err("Untrusted SHA-256 manifest origin".into());
+    }
+    let text = agent
+        .get(url)
+        .set("User-Agent", "OpenNote-Desktop-Updater")
+        .call()
+        .map_err(|e| format!("SHA-256 fetch failed: {e}"))?
+        .into_string()
+        .map_err(|e| e.to_string())?;
+    let hex = text
+        .split_whitespace()
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    if hex.len() == 64 && hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        Ok(Some(hex))
+    } else {
+        Err("Malformed SHA-256 manifest".into())
+    }
+}
+
+fn download_and_verify_installer(
+    download_url: &str,
+    sha256_url: Option<&str>,
+    version_tag: &str,
+) -> Result<PathBuf, String> {
     if !is_trusted_release_asset_url(download_url) {
         return Err("Untrusted update origin".into());
     }
+
+    let agent = ureq::AgentBuilder::new()
+        .timeout(Duration::from_secs(45))
+        .build();
+
+    let expected_sha = fetch_expected_sha256(&agent, sha256_url)?;
 
     let safe_ver: String = version_tag
         .chars()
@@ -679,13 +803,15 @@ fn download_and_verify_installer(download_url: &str, version_tag: &str) -> Resul
 
     if let Ok(existing) = fs::read(&final_path) {
         if existing.len() >= 400_000 && existing[0] == b'M' && existing[1] == b'Z' {
-            return Ok(final_path);
+            let ok_hash = expected_sha
+                .as_ref()
+                .map(|exp| compute_sha256_hex(&existing) == *exp)
+                .unwrap_or(true);
+            if ok_hash {
+                return Ok(final_path);
+            }
         }
     }
-
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(45))
-        .build();
 
     let resp = agent
         .get(download_url)
@@ -699,9 +825,17 @@ fn download_and_verify_installer(download_url: &str, version_tag: &str) -> Resul
         .read_to_end(&mut bytes)
         .map_err(|e| e.to_string())?;
 
-    // Verify genuine Windows PE executable header ("MZ") to prevent captive portal HTML execution
+    // 1. Verify genuine Windows PE executable header ("MZ")
     if bytes.len() < 400_000 || bytes[0] != b'M' || bytes[1] != b'Z' {
         return Err("Invalid installer binary received".into());
+    }
+
+    // 2. Cryptographic SHA-256 verification against release manifest
+    if let Some(exp) = expected_sha {
+        let actual = compute_sha256_hex(&bytes);
+        if actual != exp {
+            return Err("SHA-256 cryptographic checksum mismatch; update aborted".into());
+        }
     }
 
     let part_path = final_path.with_extension("part");
@@ -758,9 +892,10 @@ async fn stage_app_update(staged: State<'_, StagedUpdateState>) -> Result<Update
         .map_err(|e| e.to_string())??;
     if is_newer_version(&info.current_version, &info.latest_version) {
         if let Some(url) = info.download_url.clone() {
+            let sha_url = info.sha256_url.clone();
             let ver = info.latest_version.clone();
             let path = tauri::async_runtime::spawn_blocking(move || {
-                download_and_verify_installer(&url, &ver)
+                download_and_verify_installer(&url, sha_url.as_deref(), &ver)
             })
             .await
             .map_err(|e| e.to_string())??;
@@ -821,9 +956,10 @@ async fn install_app_update(
     app: AppHandle,
     staged: State<'_, StagedUpdateState>,
     download_url: String,
+    sha256_url: Option<String>,
 ) -> Result<(), String> {
     let path = tauri::async_runtime::spawn_blocking(move || {
-        download_and_verify_installer(&download_url, "manual")
+        download_and_verify_installer(&download_url, sha256_url.as_deref(), "manual")
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -844,6 +980,89 @@ async fn install_app_update(
     }
 
     Ok(())
+}
+
+fn sanitize_asset_id(raw: &str) -> String {
+    raw.chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .take(80)
+        .collect()
+}
+
+fn assets_dir_path(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("assets");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+#[tauri::command]
+async fn store_binary_asset(
+    app: AppHandle,
+    asset_id: String,
+    bytes: Vec<u8>,
+) -> Result<(), String> {
+    let clean_id = sanitize_asset_id(&asset_id);
+    if clean_id.is_empty() {
+        return Err("Empty asset_id".into());
+    }
+    let dir = assets_dir_path(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let final_path = dir.join(format!("{clean_id}.bin"));
+        if final_path.exists() {
+            return Ok(());
+        }
+        let tmp_path = dir.join(format!("{clean_id}.tmp"));
+        fs::write(&tmp_path, &bytes).map_err(|e| e.to_string())?;
+        fs::rename(&tmp_path, &final_path).map_err(|e| e.to_string())?;
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn load_binary_asset(app: AppHandle, asset_id: String) -> Result<Option<Vec<u8>>, String> {
+    let clean_id = sanitize_asset_id(&asset_id);
+    if clean_id.is_empty() {
+        return Ok(None);
+    }
+    let dir = assets_dir_path(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = dir.join(format!("{clean_id}.bin"));
+        if !path.exists() {
+            return Ok(None);
+        }
+        let bytes = fs::read(path).map_err(|e| e.to_string())?;
+        Ok(Some(bytes))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn load_fleet_policy() -> Result<Option<FleetPolicy>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let candidates = [
+            PathBuf::from(r"C:\ProgramData\OpenNote\policy.json"),
+            PathBuf::from("/Library/Application Support/OpenNote/policy.json"),
+        ];
+        for path in candidates {
+            if path.exists() {
+                if let Ok(raw) = fs::read_to_string(&path) {
+                    if let Ok(parsed) = serde_json::from_str::<FleetPolicy>(&raw) {
+                        return Ok(Some(parsed));
+                    }
+                }
+            }
+        }
+        Ok(None)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 fn autosave_file_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -1096,12 +1315,16 @@ pub fn run() {
             set_overlay_pen_color,
             begin_dock_drag,
             update_dock_drag,
+            set_dock_collapsed,
             capture_screen_region,
             capture_full_screen,
             check_app_update,
             stage_app_update,
             apply_staged_update,
             install_app_update,
+            store_binary_asset,
+            load_binary_asset,
+            load_fleet_policy,
             save_autosave,
             load_autosave,
             save_pdf_and_open_classroom,

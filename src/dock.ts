@@ -9,14 +9,17 @@ type OverlayMode = 'board' | 'cursor' | 'pen' | 'eraser' | 'crop';
 const OVERLAY_COLORS = ['#EF4444', '#FFD600', '#2563EB', '#10B981', '#FFFFFF', '#0F172A'];
 
 const GRIP_DOTS_SVG = `<svg viewBox="0 0 16 24" width="16" height="24" fill="currentColor"><circle cx="5" cy="5" r="1.9"/><circle cx="11" cy="5" r="1.9"/><circle cx="5" cy="12" r="1.9"/><circle cx="11" cy="12" r="1.9"/><circle cx="5" cy="19" r="1.9"/><circle cx="11" cy="19" r="1.9"/></svg>`;
+const COLLAPSE_SVG = `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="12 5 7 10 12 15"/></svg>`;
 
 let activeMode: OverlayMode = 'cursor';
 let activeColor = OVERLAY_COLORS[0];
 let capturedCount = 0;
+let isCollapsed = false;
 
 let activeDragPointerId: number | null = null;
 let dragStartScreenX = 0;
 let dragStartScreenY = 0;
+let dragMovedDistance = 0;
 let pendingDragDelta: { dx: number; dy: number } | null = null;
 let dragIpcBusy = false;
 
@@ -44,6 +47,7 @@ async function startCustomDockDrag(e: PointerEvent, captureEl: HTMLElement): Pro
   activeDragPointerId = e.pointerId;
   dragStartScreenX = e.screenX;
   dragStartScreenY = e.screenY;
+  dragMovedDistance = 0;
   pendingDragDelta = null;
   captureEl.setPointerCapture(e.pointerId);
   captureEl.classList.add('dragging');
@@ -61,16 +65,17 @@ async function startCustomDockDrag(e: PointerEvent, captureEl: HTMLElement): Pro
 function moveCustomDockDrag(e: PointerEvent): void {
   if (activeDragPointerId !== e.pointerId) return;
   e.preventDefault();
-  pendingDragDelta = {
-    dx: e.screenX - dragStartScreenX,
-    dy: e.screenY - dragStartScreenY,
-  };
+  const dx = e.screenX - dragStartScreenX;
+  const dy = e.screenY - dragStartScreenY;
+  dragMovedDistance = Math.max(dragMovedDistance, Math.hypot(dx, dy));
+  pendingDragDelta = { dx, dy };
   void flushDockDrag();
 }
 
-function endCustomDockDrag(e: PointerEvent, captureEl: HTMLElement): void {
+function endCustomDockDrag(e: PointerEvent, captureEl: HTMLElement, onTapWithoutDrag?: () => void): void {
   if (activeDragPointerId !== e.pointerId) return;
   activeDragPointerId = null;
+  const wasTap = dragMovedDistance < 5;
   captureEl.classList.remove('dragging');
   try {
     if (captureEl.hasPointerCapture(e.pointerId)) {
@@ -78,6 +83,18 @@ function endCustomDockDrag(e: PointerEvent, captureEl: HTMLElement): void {
     }
   } catch {
     // Ignore if already released
+  }
+  if (wasTap && onTapWithoutDrag) {
+    onTapWithoutDrag();
+  }
+}
+
+async function setDockCollapsedState(next: boolean): Promise<void> {
+  isCollapsed = next;
+  renderDock();
+  if (isTauriRuntime()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('set_dock_collapsed', { collapsed: next });
   }
 }
 
@@ -137,9 +154,28 @@ function renderDock(): void {
   if (!root) return;
   const L = getLang();
 
+  if (isCollapsed) {
+    root.innerHTML = `
+      <button type="button" class="mini-collapsed-orb" data-mini-orb title="OpenNote (Tap to expand, drag to move)">
+        <img src="/opennote-mark.svg" alt="OpenNote" style="width:42px;height:42px;pointer-events:none;" />
+        ${capturedCount > 0 ? `<span class="dock-badge-pill">${capturedCount}</span>` : ''}
+      </button>
+    `;
+    const orb = root.querySelector<HTMLElement>('[data-mini-orb]');
+    if (orb) {
+      orb.addEventListener('pointerdown', (e) => void startCustomDockDrag(e, orb));
+      orb.addEventListener('pointermove', (e) => moveCustomDockDrag(e));
+      orb.addEventListener('pointerup', (e) =>
+        endCustomDockDrag(e, orb, () => void setDockCollapsedState(false)),
+      );
+      orb.addEventListener('pointercancel', (e) => endCustomDockDrag(e, orb));
+    }
+    return;
+  }
+
   root.innerHTML = `
     <div class="floating-pill-dock" data-pill-surface>
-      <button type="button" class="drag-grip" data-drag-handle aria-label="Move toolbar">
+      <button type="button" class="drag-grip" data-drag-handle title="Drag toolbar (Double-tap to minimize)">
         ${GRIP_DOTS_SVG}
       </button>
       <button class="dock-btn ${activeMode === 'cursor' ? 'active' : ''}" data-mode="cursor">
@@ -183,6 +219,9 @@ function renderDock(): void {
         ${ICONS.board}
         <span class="dock-label">${t(L, 'boardMode')}</span>
       </button>
+      <button type="button" class="collapse-pill-btn" data-collapse title="Minimize">
+        ${COLLAPSE_SVG}
+      </button>
     </div>
   `;
 
@@ -192,7 +231,14 @@ function renderDock(): void {
     gripBtn.addEventListener('pointermove', (e) => moveCustomDockDrag(e));
     gripBtn.addEventListener('pointerup', (e) => endCustomDockDrag(e, gripBtn));
     gripBtn.addEventListener('pointercancel', (e) => endCustomDockDrag(e, gripBtn));
+    gripBtn.addEventListener('dblclick', () => void setDockCollapsedState(true));
   }
+
+  root.querySelector('[data-collapse]')?.addEventListener('pointerdown', (e) => e.stopPropagation());
+  root.querySelector('[data-collapse]')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    void setDockCollapsedState(true);
+  });
 
   const pillSurface = root.querySelector<HTMLElement>('[data-pill-surface]');
   if (pillSurface) {
