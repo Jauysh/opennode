@@ -238,4 +238,29 @@ describe('BoardStore Undo/Redo, Multi-Page, and Clear (keeping locked PDF)', () 
     expect(restored.doc.pages).toHaveLength(2);
     expect(restored.activePage.pattern).toBe('grid');
   });
+
+  it('resets to a clean single-page board for a new teacher/lesson with zero leftover undo history', () => {
+    const store = new BoardStore();
+    store.addElement({
+      id: 'st-old',
+      type: 'stroke',
+      tool: 'pen',
+      color: '#ffffff',
+      size: 4,
+      opacity: 1,
+      points: [{ x: 12, y: 12, pressure: 0.5 }],
+    });
+    store.addPage();
+    store.addPage();
+    expect(store.doc.pages).toHaveLength(3);
+
+    store.resetNewLesson('notebook-white');
+    expect(store.doc.pages).toHaveLength(1);
+    expect(store.doc.activePageIndex).toBe(0);
+    expect(store.activePage.background).toBe('notebook-white');
+    expect(store.activePage.pattern).toBe('none');
+    expect(store.activePage.elements).toHaveLength(0);
+    expect(store.canUndo).toBe(false);
+    expect(store.canRedo).toBe(false);
+  });
 });

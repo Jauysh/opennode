@@ -360,8 +360,7 @@ fn update_dock_drag(
     Ok(())
 }
 
-#[tauri::command]
-fn set_dock_collapsed(app: AppHandle, collapsed: bool) -> Result<(), String> {
+fn resize_and_clamp_dock(app: &AppHandle, width_css: f64, height_css: f64) -> Result<(), String> {
     let main_win = app
         .get_webview_window("main")
         .ok_or_else(|| "main window not found".to_string())?;
@@ -370,9 +369,8 @@ fn set_dock_collapsed(app: AppHandle, collapsed: bool) -> Result<(), String> {
         .ok_or_else(|| "dock window not found".to_string())?;
 
     let scale = dock_win.scale_factor().unwrap_or(1.0).max(0.5);
-    let (target_w_css, target_h_css) = if collapsed { (68.0, 68.0) } else { (846.0, 84.0) };
-    let new_w = (target_w_css * scale).round() as u32;
-    let new_h = (target_h_css * scale).round() as u32;
+    let new_w = (width_css.clamp(60.0, 1240.0) * scale).round() as u32;
+    let new_h = (height_css.clamp(60.0, 120.0) * scale).round() as u32;
 
     let cur_pos = dock_win
         .outer_position()
@@ -420,8 +418,43 @@ fn set_dock_collapsed(app: AppHandle, collapsed: bool) -> Result<(), String> {
         let _ = dock_win.set_position(PhysicalPosition::new(nx, ny));
     }
 
-    emit_dock_bounds(&app, &main_win, &dock_win);
+    emit_dock_bounds(app, &main_win, &dock_win);
     Ok(())
+}
+
+#[tauri::command]
+fn set_dock_collapsed(app: AppHandle, collapsed: bool) -> Result<(), String> {
+    let (w, h) = if collapsed { (68.0, 68.0) } else { (860.0, 78.0) };
+    resize_and_clamp_dock(&app, w, h)
+}
+
+#[tauri::command]
+fn sync_dock_size(app: AppHandle, width_css: f64, height_css: f64) -> Result<(), String> {
+    resize_and_clamp_dock(&app, width_css, height_css)
+}
+
+fn trigger_staged_update_on_exit(staged: &StagedUpdateState) {
+    let already_applying = staged.applying.lock().map(|g| *g).unwrap_or(false);
+    if already_applying {
+        return;
+    }
+    if let Some(path) = staged.installer_path.lock().ok().and_then(|g| g.clone()) {
+        if path.exists() {
+            if let Ok(mut g) = staged.applying.lock() {
+                *g = true;
+            }
+            #[cfg(target_os = "windows")]
+            {
+                let _ = spawn_windows_silent_installer(&path, false);
+            }
+        }
+    }
+}
+
+#[tauri::command]
+fn quit_application(app: AppHandle, staged: State<'_, StagedUpdateState>) {
+    trigger_staged_update_on_exit(&staged);
+    app.exit(0);
 }
 
 #[cfg(target_os = "windows")]
@@ -1288,25 +1321,7 @@ pub fn run() {
                 if let WindowEvent::CloseRequested { .. } = event {
                     let app = window.app_handle();
                     let staged = app.state::<StagedUpdateState>();
-                    let already_applying = staged
-                        .applying
-                        .lock()
-                        .map(|g| *g)
-                        .unwrap_or(false);
-                    if !already_applying {
-                        if let Some(path) = staged.installer_path.lock().ok().and_then(|g| g.clone())
-                        {
-                            if path.exists() {
-                                if let Ok(mut g) = staged.applying.lock() {
-                                    *g = true;
-                                }
-                                #[cfg(target_os = "windows")]
-                                {
-                                    let _ = spawn_windows_silent_installer(&path, false);
-                                }
-                            }
-                        }
-                    }
+                    trigger_staged_update_on_exit(&staged);
                 }
             }
         })
@@ -1316,6 +1331,8 @@ pub fn run() {
             begin_dock_drag,
             update_dock_drag,
             set_dock_collapsed,
+            sync_dock_size,
+            quit_application,
             capture_screen_region,
             capture_full_screen,
             check_app_update,

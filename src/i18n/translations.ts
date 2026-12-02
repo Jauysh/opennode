@@ -88,6 +88,14 @@ export interface TranslationSet {
   eraserPartial: string;
   eraserWhole: string;
   pdfPageRangePrompt: string;
+  exitApp: string;
+  newLesson: string;
+  newLessonConfirm: string;
+  newLessonDone: string;
+  clearScreenInk: string;
+  pdfSelectPages: string;
+  pdfImportAll: string;
+  pdfImportBtn: string;
 }
 
 export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
@@ -179,6 +187,14 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
     eraserPartial: 'Parțial (Precis)',
     eraserWhole: 'Linie întreagă',
     pdfPageRangePrompt: 'PDF-ul are {n} pagini. Introduceți paginile dorite (ex: 1-10 sau 45-48):',
+    exitApp: 'Ieșire',
+    newLesson: 'Lecție nouă',
+    newLessonConfirm: 'Sigur? Apasă din nou',
+    newLessonDone: 'Tablă curată pregătită!',
+    clearScreenInk: 'Șterge',
+    pdfSelectPages: 'Pagini PDF ({n})',
+    pdfImportAll: 'Toate',
+    pdfImportBtn: 'Deschide paginile',
   },
   ru: {
     menu: 'Меню',
@@ -268,6 +284,14 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
     eraserPartial: 'Частичный (Точный)',
     eraserWhole: 'Всю линию',
     pdfPageRangePrompt: 'В PDF {n} стр. Какие страницы открыть? (например: 1-10 или 45-48):',
+    exitApp: 'Выход',
+    newLesson: 'Новый урок',
+    newLessonConfirm: 'Точно? Нажмите ещё раз',
+    newLessonDone: 'Чистая доска готова!',
+    clearScreenInk: 'Очистить',
+    pdfSelectPages: 'Страницы PDF ({n})',
+    pdfImportAll: 'Все',
+    pdfImportBtn: 'Открыть страницы',
   },
   en: {
     menu: 'Menu',
@@ -357,6 +381,14 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
     eraserPartial: 'Partial (Split)',
     eraserWhole: 'Whole stroke',
     pdfPageRangePrompt: 'PDF has {n} pages. Enter page range to open (e.g. 1-10 or 45-48):',
+    exitApp: 'Exit',
+    newLesson: 'New lesson',
+    newLessonConfirm: 'Sure? Tap again',
+    newLessonDone: 'Fresh board ready!',
+    clearScreenInk: 'Clear',
+    pdfSelectPages: 'PDF Pages ({n})',
+    pdfImportAll: 'All',
+    pdfImportBtn: 'Open pages',
   },
   tr: {
     menu: 'Menü',
@@ -446,6 +478,14 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationSet> = {
     eraserPartial: 'Kısmi (Hassas)',
     eraserWhole: 'Tam çizgi',
     pdfPageRangePrompt: 'PDF {n} sayfa içeriyor. Açılacak sayfaları girin (örn: 1-10 veya 45-48):',
+    exitApp: 'Çıkış',
+    newLesson: 'Yeni ders',
+    newLessonConfirm: 'Emin misiniz? Tekrar dokunun',
+    newLessonDone: 'Temiz tahta hazır!',
+    clearScreenInk: 'Temizle',
+    pdfSelectPages: 'PDF Sayfaları ({n})',
+    pdfImportAll: 'Tümü',
+    pdfImportBtn: 'Sayfaları aç',
   },
 };
 

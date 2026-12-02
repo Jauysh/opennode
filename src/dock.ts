@@ -98,6 +98,27 @@ async function setDockCollapsedState(next: boolean): Promise<void> {
   }
 }
 
+function scheduleDockWindowResize(): void {
+  if (!isTauriRuntime()) return;
+  requestAnimationFrame(async () => {
+    const target = document.querySelector<HTMLElement>(
+      isCollapsed ? '[data-mini-orb]' : '[data-pill-surface]',
+    );
+    if (!target) return;
+    const rect = target.getBoundingClientRect();
+    if (rect.width < 40 || rect.height < 40) return;
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('sync_dock_size', {
+        widthCss: Math.ceil(rect.width) + 8,
+        heightCss: Math.ceil(rect.height) + 8,
+      });
+    } catch {
+      // Ignore during shutdown
+    }
+  });
+}
+
 function getLang(): LanguageCode {
   return (
     (localStorage.getItem('opennote_lang') as LanguageCode) ||
@@ -149,6 +170,22 @@ async function triggerExportPdf(): Promise<void> {
   await emit('request-export-overlay-pdf', {});
 }
 
+async function triggerClearInk(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  const { emit } = await import('@tauri-apps/api/event');
+  await emit('clear-overlay-ink', {});
+}
+
+async function triggerQuitApp(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  const { emit } = await import('@tauri-apps/api/event');
+  await emit('request-quit-app', {});
+  setTimeout(async () => {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('quit_application');
+  }, 550);
+}
+
 function renderDock(): void {
   const root = document.getElementById('dock-app');
   if (!root) return;
@@ -170,6 +207,7 @@ function renderDock(): void {
       );
       orb.addEventListener('pointercancel', (e) => endCustomDockDrag(e, orb));
     }
+    scheduleDockWindowResize();
     return;
   }
 
@@ -201,6 +239,10 @@ function renderDock(): void {
         ${ICONS.eraser}
         <span class="dock-label">${t(L, 'eraser')}</span>
       </button>
+      <button class="dock-btn" data-act="clear-ink" title="${t(L, 'clearScreenInk')}">
+        ${ICONS.trash}
+        <span class="dock-label">${t(L, 'clearScreenInk')}</span>
+      </button>
       <button class="dock-btn ${activeMode === 'crop' ? 'active' : ''}" data-mode="crop">
         ${ICONS.crop}
         <span class="dock-label">${t(L, 'cropToBoard')}</span>
@@ -221,6 +263,9 @@ function renderDock(): void {
       </button>
       <button type="button" class="collapse-pill-btn" data-collapse title="Minimize">
         ${COLLAPSE_SVG}
+      </button>
+      <button type="button" class="close-pill-btn" data-close-app title="${t(L, 'exitApp')}">
+        ${ICONS.closeX}
       </button>
     </div>
   `;
@@ -282,6 +327,24 @@ function renderDock(): void {
     e.stopPropagation();
     void triggerExportPdf();
   });
+
+  root.querySelector('[data-act="clear-ink"]')?.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+  });
+  root.querySelector('[data-act="clear-ink"]')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    void triggerClearInk();
+  });
+
+  root.querySelector('[data-close-app]')?.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+  });
+  root.querySelector('[data-close-app]')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    void triggerQuitApp();
+  });
+
+  scheduleDockWindowResize();
 }
 
 async function initDockEvents(): Promise<void> {

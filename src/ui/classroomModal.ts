@@ -31,9 +31,11 @@ export function openClassroomModal(
   let selectedCourseId: string | null = null;
   let statusText = '';
   let busy = false;
+  let askingClientId = false;
 
-  const clientId =
+  const getStoredClientId = () =>
     (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ||
+    localStorage.getItem('opennote_google_client_id') ||
     localStorage.getItem('opennode_google_client_id') ||
     '';
 
@@ -91,17 +93,13 @@ export function openClassroomModal(
   }
 
   async function handleGoogleSignIn(): Promise<void> {
-    if (!clientId) {
-      const entered = window.prompt(
-        'Google Workspace OAuth Desktop Client ID:',
-        '',
-      );
-      if (!entered?.trim()) return;
-      localStorage.setItem('opennode_google_client_id', entered.trim());
+    const activeClientId = getStoredClientId();
+    if (!activeClientId) {
+      askingClientId = true;
+      render();
+      return;
     }
-    const activeClientId =
-      clientId || localStorage.getItem('opennode_google_client_id') || '';
-    if (!activeClientId || !isTauriRuntime()) {
+    if (!isTauriRuntime()) {
       statusText = 'Direct OAuth requires Tauri desktop runtime + Client ID.';
       render();
       return;
@@ -209,6 +207,16 @@ export function openClassroomModal(
               : ''
           }
 
+          ${
+            askingClientId
+              ? `<div style="display:flex;gap:6px;margin-top:10px;">
+                   <input type="text" data-cid-input placeholder="Google OAuth Desktop Client ID"
+                     style="flex:1;padding:8px 10px;border-radius:9px;border:1.5px solid var(--on-gold);background:rgba(0,20,45,0.9);color:#fff;font-size:12.5px;outline:none;" />
+                   <button type="button" class="secondary-cta-btn" data-cid-save style="min-height:38px;">✓</button>
+                 </div>`
+              : ''
+          }
+
           <div class="guard-banner">🔒 ${t(lang, 'classroomAutoLogoutNote')}</div>
           ${statusText ? `<div style="margin-top:8px;color:#f87171;font-size:12px;">${statusText}</div>` : ''}
         </div>
@@ -225,6 +233,14 @@ export function openClassroomModal(
     backdrop
       .querySelector('[data-action="signin"]')
       ?.addEventListener('click', () => void handleGoogleSignIn());
+    backdrop.querySelector('[data-cid-save]')?.addEventListener('click', () => {
+      const val = backdrop.querySelector<HTMLInputElement>('[data-cid-input]')?.value?.trim() ?? '';
+      if (!val) return;
+      localStorage.setItem('opennote_google_client_id', val);
+      localStorage.setItem('opennode_google_client_id', val);
+      askingClientId = false;
+      void handleGoogleSignIn();
+    });
     backdrop.querySelector('[data-action="logout"]')?.addEventListener('click', () => {
       session.logout();
       courses = [];

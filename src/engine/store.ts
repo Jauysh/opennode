@@ -263,6 +263,20 @@ export class BoardStore {
     this.emit();
   }
 
+  resetNewLesson(background: BackgroundTheme = 'chalk-green'): void {
+    const firstPage = createBlankPage(background, 'none');
+    this.doc = {
+      version: 1,
+      title: `OpenNote_${new Date().toISOString().slice(0, 10)}`,
+      updatedAt: new Date().toISOString(),
+      activePageIndex: 0,
+      pages: [firstPage],
+    };
+    this.histories.clear();
+    this.transactionSnapshot = null;
+    this.emit();
+  }
+
   serialize(): string {
     return JSON.stringify(this.doc);
   }

@@ -149,6 +149,9 @@ class OpenNoteApp {
   } | null = null;
   private updateDismissed = false;
   private autoUpdateDisabled = false;
+  private defaultTheme: BackgroundTheme = 'chalk-green';
+  private confirmingNewLesson = false;
+  private editingLicenseInline = false;
   private lastInteractionAt = Date.now();
   private partialEraser = true;
 
@@ -271,6 +274,7 @@ class OpenNoteApp {
       if (policy.defaultTheme) {
         const th = policy.defaultTheme as BackgroundTheme;
         if (['chalk-green', 'chalk-dark', 'notebook-white', 'paper-warm', 'white'].includes(th)) {
+          this.defaultTheme = th;
           this.store.setBackground(th);
           if (!isDarkTheme(th)) this.penColor = '#1D4ED8';
         }
@@ -370,6 +374,64 @@ class OpenNoteApp {
     await listen('request-export-overlay-pdf', () => {
       void this.exportOverlayDeckPdf();
     });
+    await listen('request-quit-app', () => {
+      void this.quitApplicationGracefully();
+    });
+  }
+
+  private async quitApplicationGracefully(): Promise<void> {
+    if (this.autosaveTimer) {
+      clearTimeout(this.autosaveTimer);
+      this.autosaveTimer = null;
+    }
+    this.classroomSession.logout();
+    try {
+      await saveCrashSafeAutosave(this.store.doc);
+    } catch {
+      // Best-effort flush before exit
+    }
+    if (isTauriRuntime()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('quit_application');
+    } else {
+      window.close();
+    }
+  }
+
+  private async startNewLesson(): Promise<void> {
+    if (this.autosaveTimer) {
+      clearTimeout(this.autosaveTimer);
+      this.autosaveTimer = null;
+    }
+    this.classroomSession.logout();
+    this.overlayElements = [];
+    this.overlayCapturedSlides = 0;
+    this.splitCount = 1;
+    this.selectedIds.clear();
+    this.lassoRect = null;
+    this.viewport = { panX: 0, panY: 0, scale: 1 };
+    this.instruments = {
+      ruler: null,
+      protractor: null,
+      compass: null,
+      spotlight: null,
+      curtainY: null,
+    };
+    this.rootEl.querySelectorAll('.floating-widget').forEach((w) => w.remove());
+    this.store.resetNewLesson(this.defaultTheme);
+    this.penColor = isDarkTheme(this.defaultTheme) ? '#FFFFFF' : '#1D4ED8';
+    this.tool = 'pen';
+    this.closePopover();
+    this.renderBoard();
+    this.renderLiveLayer();
+    this.renderUiShell();
+
+    if (isTauriRuntime()) {
+      const { emit } = await import('@tauri-apps/api/event');
+      await emit('overlay-deck-count', { count: 0 });
+    }
+    await saveCrashSafeAutosave(this.store.doc);
+    this.showToast(`✓ ${t(this.lang, 'newLessonDone')}`);
   }
 
   private scheduleAutosave(): void {
@@ -1387,22 +1449,37 @@ class OpenNoteApp {
   }
 
   private spawnFloatingTextInput(sx: number, sy: number, wx: number, wy: number): void {
+    const wrap = document.createElement('div');
+    wrap.className = 'floating-text-wrap';
+    wrap.style.left = `${Math.max(12, Math.min(window.innerWidth - 330, sx))}px`;
+    wrap.style.top = `${Math.max(12, Math.min(window.innerHeight - 130, sy - 22))}px`;
+
     const input = document.createElement('input');
     input.type = 'text';
     input.className = 'floating-text-editor';
     input.placeholder = t(this.lang, 'enterTextPrompt');
-    input.style.left = `${Math.min(window.innerWidth - 260, sx)}px`;
-    input.style.top = `${Math.min(window.innerHeight - 120, sy - 20)}px`;
     input.style.color = this.penColor;
-    this.rootEl.appendChild(input);
+
+    const okBtn = document.createElement('button');
+    okBtn.type = 'button';
+    okBtn.className = 'floating-text-btn ok';
+    okBtn.textContent = '✓';
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'floating-text-btn cancel';
+    cancelBtn.textContent = '✕';
+
+    wrap.append(input, okBtn, cancelBtn);
+    this.rootEl.appendChild(wrap);
     input.focus();
 
-    let committed = false;
+    let settled = false;
     const commit = () => {
-      if (committed) return;
-      committed = true;
+      if (settled) return;
+      settled = true;
       const val = input.value.trim();
-      input.remove();
+      wrap.remove();
       if (val) {
         this.store.addElement({
           id: createId('txt'),
@@ -1415,13 +1492,25 @@ class OpenNoteApp {
         });
       }
     };
+    const cancel = () => {
+      if (settled) return;
+      settled = true;
+      wrap.remove();
+    };
 
+    okBtn.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      commit();
+    });
+    cancelBtn.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      cancel();
+    });
     input.addEventListener('keydown', (ev) => {
       if (ev.key === 'Enter') commit();
-      else if (ev.key === 'Escape') {
-        committed = true;
-        input.remove();
-      }
+      else if (ev.key === 'Escape') cancel();
     });
     input.addEventListener('blur', commit);
   }
@@ -1584,6 +1673,8 @@ class OpenNoteApp {
 
   private closePopover(): void {
     this.popover = null;
+    this.confirmingNewLesson = false;
+    this.editingLicenseInline = false;
     if (this.popoverEl) {
       this.popoverEl.remove();
       this.popoverEl = null;
@@ -1672,7 +1763,7 @@ class OpenNoteApp {
       <div class="bottom-zone ${this.dockSwapped ? 'swapped' : ''}">
         <!-- Left Cluster -->
         <div class="dock-cluster">
-          <img src="/opennote-mark.svg" alt="OpenNote" class="on-dock-seal" data-nav="guide" style="cursor:pointer;background:transparent;padding:0;border-radius:10px;" title="OpenNote Smartboard" />
+          <img src="/opennote-mark.svg" alt="OpenNote" class="on-dock-seal" data-nav="guide" style="cursor:pointer;background:transparent;padding:0;border-radius:10px;" title="${t(L, 'guideBtn')}" />
           <button class="dock-btn ${this.popover === 'menu' ? 'active' : ''}" data-nav="menu">
             ${ICONS.menu}
             <span class="dock-label">${t(L, 'menu')}</span>
@@ -1684,10 +1775,6 @@ class OpenNoteApp {
           <button class="dock-btn" data-nav="desktop">
             ${ICONS.desktop}
             <span class="dock-label">${t(L, 'desktopMode')}</span>
-          </button>
-          <button class="dock-btn help-highlight" data-nav="guide">
-            ${ICONS.help}
-            <span class="dock-label">${t(L, 'guideBtn')}</span>
           </button>
           ${
             this.pendingUpdate && !this.updateDismissed
@@ -1701,7 +1788,7 @@ class OpenNoteApp {
         </div>
 
         <!-- Center Cluster -->
-        <div class="dock-cluster">
+        <div class="dock-cluster center-cluster">
           <button class="dock-btn ${this.tool === 'select' ? 'active' : ''}" data-tool="select">
             ${ICONS.select}
             <span class="dock-label">${t(L, 'select')}</span>
@@ -2266,6 +2353,17 @@ class OpenNoteApp {
           </button>
         </div>
 
+        ${
+          this.editingLicenseInline
+            ? `
+          <div style="display:flex;gap:6px;margin-bottom:12px;">
+            <input type="text" data-lic-input value="${licOrg.replace(/"/g, '&quot;')}" placeholder="Organization / School Name"
+              style="flex:1;padding:8px 10px;border-radius:9px;border:1.5px solid var(--on-gold);background:rgba(0,20,45,0.9);color:#fff;font-size:13px;outline:none;" />
+            <button class="action-chip selected" data-lic-save style="min-height:36px;padding:4px 12px;">✓</button>
+          </div>`
+            : ''
+        }
+
         <div class="lang-bar">
           ${(['ro', 'ru', 'en', 'tr'] as LanguageCode[])
             .map(
@@ -2278,13 +2376,24 @@ class OpenNoteApp {
             .join('')}
         </div>
 
-        <div class="chip-grid">
+        <div class="chip-grid" style="margin-bottom:12px;">
           <button class="action-chip" data-file="import-pdf">📄 ${t(L, 'importPdf')}</button>
           <button class="action-chip" data-file="export-pdf">💾 ${t(L, 'exportPdf')}</button>
           <button class="action-chip" data-file="save-onode">📦 ${t(L, 'saveLesson')}</button>
           <button class="action-chip" data-file="open-onode">📂 ${t(L, 'openLesson')}</button>
+          <button class="action-chip" data-file="open-guide">❓ ${t(L, 'guideBtn')}</button>
           <button class="action-chip ${this.pendingUpdate ? 'selected' : ''}" data-file="check-update">
             🔄 ${this.pendingUpdate ? `${t(L, 'updateReady')} (v${this.pendingUpdate.version})` : t(L, 'checkUpdates')}
+          </button>
+        </div>
+
+        <div style="display:flex;gap:8px;padding-top:11px;border-top:1px solid rgba(200,216,236,0.2);">
+          <button class="action-chip ${this.confirmingNewLesson ? 'selected' : ''}" data-file="new-lesson" style="flex:1;justify-content:center;">
+            🆕 ${this.confirmingNewLesson ? t(L, 'newLessonConfirm') : t(L, 'newLesson')}
+          </button>
+          <button class="action-chip danger-chip" data-file="exit-app" style="flex:1;justify-content:center;">
+            <span style="display:inline-flex;width:16px;height:16px;">${ICONS.power}</span>
+            ${t(L, 'exitApp')}
           </button>
         </div>
       `;
@@ -2300,23 +2409,21 @@ class OpenNoteApp {
       });
 
       panel.querySelector('[data-license]')?.addEventListener('click', () => {
-        const current =
-          localStorage.getItem('opennote_org_license') ||
-          localStorage.getItem('opennode_org_license') ||
-          '';
-        const entered = window.prompt(
-          'OpenNote Dual License (by Jauysh)\n• Free for individuals & personal teaching.\n• Companies & organizations: enter Organization / Site License Name (or leave empty for evaluation):',
-          current,
-        );
-        if (entered !== null) {
-          if (entered.trim()) {
-            localStorage.setItem('opennote_org_license', entered.trim());
-          } else {
-            localStorage.removeItem('opennote_org_license');
-            localStorage.removeItem('opennode_org_license');
-          }
-          this.renderPopover();
+        this.editingLicenseInline = !this.editingLicenseInline;
+        this.renderPopover();
+        panel.querySelector<HTMLInputElement>('[data-lic-input]')?.focus();
+      });
+
+      panel.querySelector('[data-lic-save]')?.addEventListener('click', () => {
+        const entered = panel.querySelector<HTMLInputElement>('[data-lic-input]')?.value ?? '';
+        if (entered.trim()) {
+          localStorage.setItem('opennote_org_license', entered.trim());
+        } else {
+          localStorage.removeItem('opennote_org_license');
+          localStorage.removeItem('opennode_org_license');
         }
+        this.editingLicenseInline = false;
+        this.renderPopover();
       });
 
       panel.querySelector('[data-file="import-pdf"]')?.addEventListener('click', () => {
@@ -2339,6 +2446,21 @@ class OpenNoteApp {
         this.closePopover();
         this.pickAndOpenOnode();
       });
+      panel.querySelector('[data-file="open-guide"]')?.addEventListener('click', () => {
+        this.closePopover();
+        openTeacherGuideModal(
+          this.rootEl,
+          this.lang,
+          (nextLang) => {
+            this.lang = nextLang;
+            localStorage.setItem('opennote_lang', nextLang);
+            localStorage.setItem('opennode_lang', nextLang);
+            this.renderUiShell();
+            this.renderLiveLayer();
+          },
+          (action) => void this.runGuideQuickAction(action),
+        );
+      });
       panel.querySelector('[data-file="check-update"]')?.addEventListener('click', () => {
         this.closePopover();
         if (this.pendingUpdate) {
@@ -2346,6 +2468,20 @@ class OpenNoteApp {
         } else {
           void this.checkForUpdates(true);
         }
+      });
+      panel.querySelector('[data-file="new-lesson"]')?.addEventListener('click', () => {
+        const hasAnyContent =
+          this.store.doc.pages.length > 1 || this.store.doc.pages[0].elements.length > 0;
+        if (hasAnyContent && !this.confirmingNewLesson) {
+          this.confirmingNewLesson = true;
+          this.renderPopover();
+          return;
+        }
+        void this.startNewLesson();
+      });
+      panel.querySelector('[data-file="exit-app"]')?.addEventListener('click', () => {
+        this.closePopover();
+        void this.quitApplicationGracefully();
       });
     } else if (this.popover === 'pages') {
       panel.innerHTML = `
@@ -2509,6 +2645,100 @@ class OpenNoteApp {
     }
   }
 
+  private openTouchPdfRangeModal(totalPages: number): Promise<number[] | null> {
+    return new Promise((resolve) => {
+      const L = this.lang;
+      const backdrop = document.createElement('div');
+      backdrop.className = 'modal-backdrop';
+
+      let startPage = 1;
+      let endPage = Math.min(12, totalPages);
+
+      const presets: { label: string; spec: string }[] = [];
+      for (let s = 1; s <= Math.min(totalPages, 40); s += 10) {
+        const e = Math.min(totalPages, s + 9);
+        presets.push({ label: `${s}–${e}`, spec: `${s}-${e}` });
+      }
+      presets.push({
+        label: `${t(L, 'pdfImportAll')} (1–${Math.min(80, totalPages)})`,
+        spec: `1-${Math.min(80, totalPages)}`,
+      });
+
+      const finish = (pages: number[] | null) => {
+        backdrop.remove();
+        resolve(pages);
+      };
+
+      const renderCard = () => {
+        const count = Math.min(80, Math.max(1, endPage - startPage + 1));
+        backdrop.innerHTML = `
+          <div class="modal-card" style="max-width:440px;">
+            <div class="modal-header">
+              <h3 class="modal-title">📄 ${t(L, 'pdfSelectPages').replace('{n}', String(totalPages))}</h3>
+              <button type="button" class="close-icon-btn" data-pdf-cancel>✕</button>
+            </div>
+            <div class="chip-grid" style="margin-bottom:14px;">
+              ${presets
+                .map(
+                  (p) =>
+                    `<button type="button" class="action-chip" data-preset="${p.spec}">${p.label}</button>`,
+                )
+                .join('')}
+            </div>
+            <div class="pdf-stepper-row">
+              <button type="button" class="pdf-step-btn" data-st="-10">-10</button>
+              <button type="button" class="pdf-step-btn" data-st="-1">-1</button>
+              <span class="pdf-step-val">${startPage}</span>
+              <button type="button" class="pdf-step-btn" data-st="1">+1</button>
+              <button type="button" class="pdf-step-btn" data-st="10">+10</button>
+            </div>
+            <div class="pdf-stepper-row" style="margin-bottom:12px;">
+              <button type="button" class="pdf-step-btn" data-en="-10">-10</button>
+              <button type="button" class="pdf-step-btn" data-en="-1">-1</button>
+              <span class="pdf-step-val">${endPage}</span>
+              <button type="button" class="pdf-step-btn" data-en="1">+1</button>
+              <button type="button" class="pdf-step-btn" data-en="10">+10</button>
+            </div>
+            <button type="button" class="primary-cta-btn" data-pdf-ok>
+              ${t(L, 'pdfImportBtn')} (${startPage}–${Math.min(endPage, startPage + 79)} • ${count})
+            </button>
+          </div>
+        `;
+
+        backdrop.querySelector('[data-pdf-cancel]')?.addEventListener('click', () => finish(null));
+        backdrop.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((b) => {
+          b.addEventListener('click', () => {
+            finish(parsePdfPageRange(b.dataset.preset!, totalPages, 80));
+          });
+        });
+        backdrop.querySelectorAll<HTMLButtonElement>('[data-st]').forEach((b) => {
+          b.addEventListener('click', () => {
+            const d = Number(b.dataset.st);
+            startPage = Math.max(1, Math.min(totalPages, startPage + d));
+            if (endPage < startPage) endPage = Math.min(totalPages, startPage + 9);
+            renderCard();
+          });
+        });
+        backdrop.querySelectorAll<HTMLButtonElement>('[data-en]').forEach((b) => {
+          b.addEventListener('click', () => {
+            const d = Number(b.dataset.en);
+            endPage = Math.max(startPage, Math.min(totalPages, endPage + d));
+            renderCard();
+          });
+        });
+        backdrop.querySelector('[data-pdf-ok]')?.addEventListener('click', () => {
+          finish(parsePdfPageRange(`${startPage}-${endPage}`, totalPages, 80));
+        });
+      };
+
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) finish(null);
+      });
+      renderCard();
+      this.rootEl.appendChild(backdrop);
+    });
+  }
+
   private pickAndImportPdf(): void {
     const input = document.createElement('input');
     input.type = 'file';
@@ -2520,10 +2750,9 @@ class OpenNoteApp {
       const totalPages = await getPdfPageCount(buf);
       let chosenPages: number[] | undefined;
       if (totalPages > 8) {
-        const promptMsg = t(this.lang, 'pdfPageRangePrompt').replace('{n}', String(totalPages));
-        const entered = window.prompt(promptMsg, `1-${Math.min(15, totalPages)}`);
-        if (entered === null) return;
-        chosenPages = parsePdfPageRange(entered, totalPages, 80);
+        const picked = await this.openTouchPdfRangeModal(totalPages);
+        if (!picked) return;
+        chosenPages = picked;
       }
 
       const slides = await importPdfPagesAsImages(
